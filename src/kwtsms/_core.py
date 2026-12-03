@@ -1087,7 +1087,8 @@ class KwtSMS:
             if data and data.get("result") == "OK":
                 msg_ids.append(data.get("msg-id", ""))
                 total_nums += int(data.get("numbers", len(batch)))
-                total_pts  += int(data.get("points-charged", 0))
+                # 2026-12-03 21:55 +03: float, the API may return decimal credits; int() cut 1.5 to 1 (#2172)
+                total_pts  += float(data.get("points-charged", 0))
                 if "balance-after" in data:
                     last_balance = float(data["balance-after"])
                     self._cached_balance = last_balance
@@ -1114,7 +1115,8 @@ class KwtSMS:
             "bulk":           True,
             "batches":        total_batches,
             "numbers":        total_nums,
-            "points-charged": total_pts,
+            # 2026-12-03 21:55 +03: whole totals stay int as before (#2172)
+            "points-charged": int(total_pts) if float(total_pts).is_integer() else total_pts,
             "balance-after":  last_balance,
             "msg-ids":        msg_ids,
             "errors":         errors,

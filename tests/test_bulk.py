@@ -141,6 +141,23 @@ class TestSendBulkResults:
                 result = _client().send(_nums(350), "Test")
         assert result["points-charged"] == 350
 
+    # 2026-12-03 21:55 +03: decimal credits summed, not cut; whole totals stay int (#2172)
+    def test_bulk_keeps_decimal_points_charged(self):
+        responses = [
+            {**OK_RESPONSE, "points-charged": 300.5},
+            {**OK_RESPONSE, "points-charged": 1.5},
+        ]
+        with patch("kwtsms._core._request", side_effect=responses):
+            with patch("kwtsms._core.time.sleep"):
+                result = _client().send(_nums(201), "Test")
+        assert result["points-charged"] == 302
+        assert isinstance(result["points-charged"], int)
+        responses = [{**OK_RESPONSE, "points-charged": 200}, {**OK_RESPONSE, "points-charged": 0.5}]
+        with patch("kwtsms._core._request", side_effect=responses):
+            with patch("kwtsms._core.time.sleep"):
+                result = _client().send(_nums(201), "Test")
+        assert result["points-charged"] == 200.5
+
     def test_bulk_network_error_recorded_not_raised(self):
         """RuntimeError from _request must be recorded as NETWORK error, not crash."""
         with patch("kwtsms._core._request", side_effect=RuntimeError("Timeout")):

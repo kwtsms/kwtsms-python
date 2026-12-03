@@ -11,6 +11,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 - Bug fixes.
+- Bulk sends (more than 200 numbers) keep decimal credit values from the API in the `points-charged` total; before, 1.5 was counted as 1. Whole totals are still returned as an `int`.
 
 ---
 
