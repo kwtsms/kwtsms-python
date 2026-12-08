@@ -142,7 +142,7 @@ Create a `.env` file in your project root (or set the same keys as environment v
 KWTSMS_USERNAME=your_api_user
 KWTSMS_PASSWORD=your_api_pass
 KWTSMS_SENDER_ID=YOUR-SENDERID   # use KWT-SMS for testing only
-KWTSMS_TEST_MODE=1                # 1 = test (safe default), 0 = live
+KWTSMS_TEST_MODE=1                # 1 (or true) = test mode (safe default), 0 = live
 KWTSMS_LOG_FILE=kwtsms.log        # JSONL log path, set to "" to disable
 ```
 

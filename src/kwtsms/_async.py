@@ -24,6 +24,7 @@ from kwtsms._core import (
     BASE_URL,
     _build_user_agent,  # 2026-11-05 14:14 +03: UA (#939)
     _enrich_error,
+    _env_flag,  # 2026-12-08 14:22 +03: shared KWTSMS_TEST_MODE parser, #2172
     _load_env_file,
     _write_log,
     clean_message,
@@ -150,7 +151,7 @@ class AsyncKwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = get("KWTSMS_TEST_MODE", "0") == "1"
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # 2026-12-08 14:22 +03: was == "1", #2172
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in

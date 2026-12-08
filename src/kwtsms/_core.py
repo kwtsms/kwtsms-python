@@ -55,8 +55,20 @@ _API_ERRORS: dict = {
     "ERR031": "Message rejected: bad language detected.",
     "ERR032": "Message rejected: spam detected.",
     "ERR033": "No active coverage found. Contact kwtSMS support.",
+    # 2026-12-08 14:22 +03: ERR034-ERR036 added from the API documentation (#sec-errors), #2172.
+    "ERR034": "Your IP is a banned proxy or VPN. Send from a normal connection.",
+    "ERR035": "Daily international SMS limit reached.",
+    "ERR036": "Emoji are not supported.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
+
+
+def _env_flag(value: str) -> bool:
+    """
+    2026-12-08 14:22 +03: KWTSMS_TEST_MODE accepts 1, true, yes, on (case-insensitive, trimmed).
+    Why: only "1" was accepted, so KWTSMS_TEST_MODE=true sent LIVE SMS. #2172.
+    """
+    return value.strip().lower() in ("1", "true", "yes", "on")
 
 
 def _enrich_error(data: dict) -> dict:
@@ -680,7 +692,7 @@ class KwtSMS:
 
         Optional env vars:
             KWTSMS_SENDER_ID  : Sender ID (default: "KWT-SMS", fine for testing)
-            KWTSMS_TEST_MODE  : "1" to queue without delivering (default: "0")
+            KWTSMS_TEST_MODE  : "1" or "true" (also yes, on) to queue without delivering (default: "0")
             KWTSMS_LOG_FILE   : JSONL log path (default: "kwtsms.log")
         """
         file_env = _load_env_file(env_file)
@@ -699,7 +711,7 @@ class KwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = get("KWTSMS_TEST_MODE", "0") == "1"
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # 2026-12-08 14:22 +03: was == "1", #2172
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in {

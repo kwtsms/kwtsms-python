@@ -336,3 +336,15 @@ class TestUnknownErrorCode:
         assert result["code"] == "ERR999"
         # no 'action' key. That's fine, we just don't add one for unknown codes
         assert "description" in result
+
+
+# 2026-12-08 14:23 +03: ERR034-ERR036 added to the error map from the API documentation, #2172
+@pytest.mark.parametrize("code,text", [
+    ("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection."),
+    ("ERR035", "Daily international SMS limit reached."),
+    ("ERR036", "Emoji are not supported."),
+])
+def test_err034_to_036_have_actions(code, text):
+    from kwtsms._core import _enrich_error
+    out = _enrich_error({"result": "ERROR", "code": code, "description": "x"})
+    assert out["action"] == text
