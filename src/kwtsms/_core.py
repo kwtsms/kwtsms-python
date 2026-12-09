@@ -71,6 +71,25 @@ def _env_flag(value: str) -> bool:
     return value.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _prefer_exact(data: dict) -> dict:
+    """
+    2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+    Use the decimal *-exact credit fields when the API sends them (accounts with a
+    credit factor above 1.00): the plain key then holds the exact value, the *-exact
+    key is kept. Answers without *-exact keys are returned unchanged.
+    """
+    if not isinstance(data, dict):
+        return data
+    out = data
+    for key in ("available", "purchased", "points-charged", "balance-after"):
+        exact = data.get(key + "-exact")
+        if isinstance(exact, (int, float)) and not isinstance(exact, bool):
+            if out is data:
+                out = dict(data)
+            out[key] = exact
+    return out
+
+
 def _enrich_error(data: dict) -> dict:
     """
     Add an 'action' field to API error responses with developer-friendly guidance.
@@ -742,7 +761,7 @@ class KwtSMS:
         e.g. "Authentication error... → Wrong API username or password. Check KWTSMS_..."
         """
         try:
-            data = _request("balance", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _prefer_exact(_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
             if data.get("result") == "OK":
                 self._cached_balance = float(data.get("available", 0))
                 self._cached_purchased = float(data.get("purchased", 0))
@@ -991,7 +1010,7 @@ class KwtSMS:
                 "test":    "1" if self.test_mode else "0",
             }
             try:
-                result = _request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+                result = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
             except RuntimeError as e:
                 return {
                     "result":      "ERROR",
@@ -1088,7 +1107,7 @@ class KwtSMS:
                 if wait:
                     time.sleep(wait)
                 try:
-                    data = _request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+                    data = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
                 except RuntimeError as e:
                     errors.append({"batch": i + 1, "code": "NETWORK", "description": str(e)})
                     data = None

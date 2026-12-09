@@ -233,6 +233,8 @@ result = sms.send("965XXXXXXXX", "Hello", sender="MY-APP")
 }
 ```
 
+Credit values (`points-charged`, `balance-after`, balance) use the exact decimal values when the API sends them.
+
 **ERROR response:**
 ```python
 {
