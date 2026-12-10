@@ -94,3 +94,21 @@ def test_from_env_env_var_takes_priority_over_env_file(monkeypatch, tmp_path):
     monkeypatch.setenv("KWTSMS_LOG_FILE", "env.log")
     sms = KwtSMS.from_env(env_file)
     assert sms.log_file == "env.log"
+
+
+# 2026-12-08 14:22 +03: KWTSMS_TEST_MODE parsing, true/yes/on accepted (was only "1"), #2172
+@pytest.mark.parametrize("value,expected", [
+    ("1", True), ("true", True), ("TRUE", True), (" yes ", True), ("on", True),
+    ("0", False), ("false", False), ("", False), (None, False),
+])
+def test_from_env_test_mode_values(monkeypatch, value, expected):
+    from kwtsms import AsyncKwtSMS
+    monkeypatch.setenv("KWTSMS_USERNAME", "u")
+    monkeypatch.setenv("KWTSMS_PASSWORD", "p")
+    if value is None:
+        monkeypatch.delenv("KWTSMS_TEST_MODE", raising=False)
+    else:
+        monkeypatch.setenv("KWTSMS_TEST_MODE", value)
+    missing = "/nonexistent/.env"
+    assert KwtSMS.from_env(missing).test_mode is expected
+    assert AsyncKwtSMS.from_env(missing).test_mode is expected

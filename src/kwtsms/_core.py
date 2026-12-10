@@ -55,8 +55,41 @@ _API_ERRORS: dict = {
     "ERR031": "Message rejected: bad language detected.",
     "ERR032": "Message rejected: spam detected.",
     "ERR033": "No active coverage found. Contact kwtSMS support.",
+    # 2026-12-08 14:22 +03: ERR034-ERR036 added from the API documentation (#sec-errors), #2172.
+    "ERR034": "Your IP is a banned proxy or VPN. Send from a normal connection.",
+    "ERR035": "Daily international SMS limit reached.",
+    "ERR036": "Emoji are not supported.",
+    # 2026-12-10 10:13 +03: ERR037 added (HTTPS required, live 2027-01-01), #466.
+    "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
+
+
+def _env_flag(value: str) -> bool:
+    """
+    2026-12-08 14:22 +03: KWTSMS_TEST_MODE accepts 1, true, yes, on (case-insensitive, trimmed).
+    Why: only "1" was accepted, so KWTSMS_TEST_MODE=true sent LIVE SMS. #2172.
+    """
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _prefer_exact(data: dict) -> dict:
+    """
+    2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+    Use the decimal *-exact credit fields when the API sends them (accounts with a
+    credit factor above 1.00): the plain key then holds the exact value, the *-exact
+    key is kept. Answers without *-exact keys are returned unchanged.
+    """
+    if not isinstance(data, dict):
+        return data
+    out = data
+    for key in ("available", "purchased", "points-charged", "balance-after"):
+        exact = data.get(key + "-exact")
+        if isinstance(exact, (int, float)) and not isinstance(exact, bool):
+            if out is data:
+                out = dict(data)
+            out[key] = exact
+    return out
 
 
 def _enrich_error(data: dict) -> dict:
@@ -680,7 +713,7 @@ class KwtSMS:
 
         Optional env vars:
             KWTSMS_SENDER_ID  : Sender ID (default: "KWT-SMS", fine for testing)
-            KWTSMS_TEST_MODE  : "1" to queue without delivering (default: "0")
+            KWTSMS_TEST_MODE  : "1" or "true" (also yes, on) to queue without delivering (default: "0")
             KWTSMS_LOG_FILE   : JSONL log path (default: "kwtsms.log")
         """
         file_env = _load_env_file(env_file)
@@ -699,7 +732,7 @@ class KwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = get("KWTSMS_TEST_MODE", "0") == "1"
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # 2026-12-08 14:22 +03: was == "1", #2172
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in {
@@ -730,7 +763,7 @@ class KwtSMS:
         e.g. "Authentication error... → Wrong API username or password. Check KWTSMS_..."
         """
         try:
-            data = _request("balance", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _prefer_exact(_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
             if data.get("result") == "OK":
                 self._cached_balance = float(data.get("available", 0))
                 self._cached_purchased = float(data.get("purchased", 0))
@@ -979,7 +1012,7 @@ class KwtSMS:
                 "test":    "1" if self.test_mode else "0",
             }
             try:
-                result = _request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+                result = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
             except RuntimeError as e:
                 return {
                     "result":      "ERROR",
@@ -1076,7 +1109,7 @@ class KwtSMS:
                 if wait:
                     time.sleep(wait)
                 try:
-                    data = _request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+                    data = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
                 except RuntimeError as e:
                     errors.append({"batch": i + 1, "code": "NETWORK", "description": str(e)})
                     data = None

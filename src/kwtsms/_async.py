@@ -24,7 +24,9 @@ from kwtsms._core import (
     BASE_URL,
     _build_user_agent,  # 2026-11-05 14:14 +03: UA (#939)
     _enrich_error,
+    _env_flag,  # 2026-12-08 14:22 +03: shared KWTSMS_TEST_MODE parser, #2172
     _load_env_file,
+    _prefer_exact,  # 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
     _write_log,
     clean_message,
     validate_phone_input,
@@ -150,7 +152,7 @@ class AsyncKwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = get("KWTSMS_TEST_MODE", "0") == "1"
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # 2026-12-08 14:22 +03: was == "1", #2172
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in
@@ -172,7 +174,7 @@ class AsyncKwtSMS:
     async def verify(self) -> tuple:
         """Test credentials. Returns (ok: bool, balance: float | None, error: str | None)."""
         try:
-            data = await _async_request("balance", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _prefer_exact(await _async_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
             if data.get("result") == "OK":
                 self._cached_balance   = float(data.get("available", 0))
                 self._cached_purchased = float(data.get("purchased", 0))
@@ -237,7 +239,7 @@ class AsyncKwtSMS:
             "test":    "1" if self.test_mode else "0",
         }
         try:
-            result = await _async_request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            result = _prefer_exact(await _async_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
         except RuntimeError as exc:
             return {"result": "ERROR", "code": "NETWORK", "description": str(exc),
                     "action": "Check your internet connection and try again."}
