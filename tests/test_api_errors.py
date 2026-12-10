@@ -343,6 +343,8 @@ class TestUnknownErrorCode:
     ("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection."),
     ("ERR035", "Daily international SMS limit reached."),
     ("ERR036", "Emoji are not supported."),
+    # 2026-12-10 10:13 +03: ERR037 added, #466
+    ("ERR037", "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01."),
 ])
 def test_err034_to_036_have_actions(code, text):
     from kwtsms._core import _enrich_error
