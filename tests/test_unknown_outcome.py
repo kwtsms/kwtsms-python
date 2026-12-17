@@ -198,11 +198,13 @@ def _async_send(error):
 
 class TestAsyncUnknown:
     def test_reset_after_write_is_unknown(self):
+        import asyncio
+
         import pytest
         aiohttp = pytest.importorskip("aiohttp")
         from kwtsms._core import UnknownOutcomeError
         for err in (aiohttp.ClientOSError(104, "reset"), aiohttp.ServerDisconnectedError(),
-                    aiohttp.ClientPayloadError("cut"), TimeoutError("t")):
+                    aiohttp.ClientPayloadError("cut"), asyncio.TimeoutError("t")):
             try:
                 _async_send(err)
                 raise AssertionError("no error raised")
