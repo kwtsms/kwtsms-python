@@ -1,7 +1,7 @@
 from unittest.mock import patch
 from kwtsms import KwtSMS
-# 2026-11-05 07:08 +03: tests that send take the num fixture (KWTSMS_TEST_NUMBER, conftest.py) and skip
-# when it is unset; no phone number is written here (int-testnumber).
+# tests that send take the num fixture (KWTSMS_TEST_NUMBER, conftest.py) and skip
+# when it is unset; no phone number is written here.
 
 def _client(**kwargs) -> KwtSMS:
     defaults = dict(username="python_username", password="python_password",
@@ -14,7 +14,7 @@ OK_RESPONSE     = {"result": "OK", "msg-id": "abc", "numbers": 1,
 ERR028_RESPONSE = {"result": "ERROR", "code": "ERR028",
                    "description": "Sent to the same number too soon."}
 
-# 2026-10-22 15:33 +03: retry is off by default and the wait is wait_seconds (default 10),
+# retry is off by default and the wait is wait_seconds (default 10),
 # was 3 retries x 16 s. ERR028 is opt-in with a per-account window, not a fixed 15 s.
 class TestSendWithRetry:
     def test_default_does_not_retry(self, num):

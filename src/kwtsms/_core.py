@@ -3,12 +3,17 @@ kwtsms._core: kwtSMS API client logic.
 Zero external dependencies. Python 3.8+
 """
 
+import copy
+import http.client
 import json
 import os
 import re
+import threading
 import time
 import unicodedata
+from collections import OrderedDict
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import List, Optional, Union
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -30,7 +35,7 @@ _API_ERRORS: dict = {
     "ERR003": "Wrong API username or password. Check KWTSMS_USERNAME and KWTSMS_PASSWORD. These are your API credentials, not your account mobile number.",
     "ERR004": "This account does not have API access. Contact kwtSMS support to enable it.",
     "ERR005": "This account is blocked. Contact kwtSMS support.",
-    # 2026-11-05 07:08 +03: example number is the placeholder 965XXXXXXXX, not a real mobile (int-testnumber).
+    # example number is the placeholder 965XXXXXXXX, not a real mobile.
     "ERR006": "No valid phone numbers. Make sure each number includes the country code (e.g., 965XXXXXXXX for Kuwait, not XXXXXXXX).",
     "ERR007": "Too many numbers in a single request (maximum 200). Split into smaller batches.",
     "ERR008": "This sender ID is banned or not found. Sender IDs are case sensitive (\"Kuwait\" is not the same as \"KUWAIT\"). Check your registered sender IDs at kwtsms.com.",
@@ -48,15 +53,48 @@ _API_ERRORS: dict = {
     "ERR025": "Invalid phone number. Make sure the number includes the country code (e.g., 965XXXXXXXX for Kuwait, not XXXXXXXX).",
     "ERR026": "This country is not activated on your account. Contact kwtSMS support to enable the destination country.",
     "ERR027": "HTML tags are not allowed in the message. Remove any HTML content and try again.",
-    # 2026-10-22 15:33 +03: ERR028 text corrected, the window is opt-in and per account (10 s default), never a fixed 15 s.
+    # ERR028 text corrected, the window is opt-in and per account (10 s default), never a fixed 15 s.
     "ERR028": "Sent to the same number too soon. Duplicate SMS protection is on for this account, so the whole request was rejected and nothing was charged. Wait for the account's window (10 seconds by default) before resending.",
     "ERR029": "Message ID does not exist or is incorrect.",
     "ERR030": "Message is stuck in the send queue with an error. Delete it at kwtsms.com → Queue to recover credits.",
     "ERR031": "Message rejected: bad language detected.",
     "ERR032": "Message rejected: spam detected.",
     "ERR033": "No active coverage found. Contact kwtSMS support.",
+    # ERR034-ERR036 added from the API documentation (#sec-errors).
+    "ERR034": "Your IP is a banned proxy or VPN. Send from a normal connection.",
+    "ERR035": "Daily international SMS limit reached.",
+    "ERR036": "Emoji are not supported.",
+    # ERR037 added (HTTPS required).
+    "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
+
+
+def _env_flag(value: str) -> bool:
+    """
+    KWTSMS_TEST_MODE accepts 1, true, yes, on (case-insensitive, trimmed).
+    Why: only "1" was accepted, so KWTSMS_TEST_MODE=true sent LIVE SMS.
+    """
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _prefer_exact(data: dict) -> dict:
+    """
+    Prefer *-exact credit fields.
+    Use the decimal *-exact credit fields when the API sends them (accounts with a
+    credit factor above 1.00): the plain key then holds the exact value, the *-exact
+    key is kept. Answers without *-exact keys are returned unchanged.
+    """
+    if not isinstance(data, dict):
+        return data
+    out = data
+    for key in ("available", "purchased", "points-charged", "balance-after"):
+        exact = data.get(key + "-exact")
+        if isinstance(exact, (int, float)) and not isinstance(exact, bool):
+            if out is data:
+                out = dict(data)
+            out[key] = exact
+    return out
 
 
 def _enrich_error(data: dict) -> dict:
@@ -523,7 +561,7 @@ def _build_user_agent(app_name: str = "") -> str:
     The app token is caller input: anything outside printable ASCII is removed
     (CR/LF would split the header, non-ASCII cannot be encoded in it), spaces
     become '-', leading/trailing '-' are trimmed, and it is cut to 64 characters.
-    2026-11-05 14:13 +03: added so kwtSMS can count accounts per integration, #939.
+    Added so kwtSMS can count accounts per integration.
     """
     from kwtsms import __version__  # late import: kwtsms/__init__.py imports this module
     app = re.sub(r"[^\x20-\x7e]+", "", app_name or "")
@@ -532,9 +570,52 @@ def _build_user_agent(app_name: str = "") -> str:
     return f"{app} {lib}" if app else lib
 
 
+# Unknown outcome ---
+
+UNKNOWN_OUTCOME_ACTION = (
+    "The message may have been accepted. Check the Sending Queue or message "
+    "reports in your kwtSMS account before you send it again."
+)
+CLIENT_REF_MAX_LEN = 128
+CLIENT_REF_MAX_ENTRIES = 1000
+
+
+class UnknownOutcomeError(RuntimeError):
+    """A send failed after the request may have reached kwtSMS; it may have been accepted."""
+
+
+# A reset while the request is being written: the server may already have it.
+_MID_REQUEST_ERRORS = (ConnectionResetError, BrokenPipeError, ConnectionAbortedError)
+
+
+def _unknown_outcome_result(description: str) -> dict:
+    return {
+        "result":      "ERROR",
+        "code":        "UNKNOWN_OUTCOME",
+        "description": description,
+        "action":      UNKNOWN_OUTCOME_ACTION,
+    }
+
+
+def _network_result(description: str) -> dict:
+    return {
+        "result":      "ERROR",
+        "code":        "NETWORK",
+        "description": description,
+        "action":      "Check your internet connection and try again.",
+    }
+
+
+def _failure_result(exc: RuntimeError) -> dict:
+    """Map a request failure to the error result the caller sees."""
+    if isinstance(exc, UnknownOutcomeError):
+        return _unknown_outcome_result(str(exc))
+    return _network_result(str(exc))
+
+
 # ── HTTP request ──────────────────────────────────────────────────────────────
 
-# 2026-11-05 14:13 +03: user_agent parameter added, sent on every call (#939).
+# user_agent parameter added, sent on every call.
 def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str = "") -> dict:
     """
     POST to a kwtSMS REST/JSON API endpoint.
@@ -552,7 +633,7 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
-            # 2026-11-05 14:13 +03: kwtsms-python/<version>, app token first when given (#939).
+            # kwtsms-python/<version>, app token first when given.
             "User-Agent": user_agent or _build_user_agent(),
         },
         method="POST",
@@ -594,19 +675,30 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         err = f"HTTP {e.code}: {e.reason}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
-        raise RuntimeError(err) from e
+        # A server answered a send without a usable body: the send may have been accepted.
+        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(err) from e
 
     except URLError as e:
         err = f"Network error: {e.reason}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
+        # urllib wraps connect and request-write failures in URLError; only a reset mid-write is in doubt.
+        if endpoint == "send" and isinstance(e.reason, _MID_REQUEST_ERRORS):
+            raise UnknownOutcomeError(err) from e
         raise RuntimeError(err) from e
 
     except json.JSONDecodeError as e:
         err = f"Invalid JSON response: {e}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
-        raise RuntimeError(err) from e
+        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(err) from e
+
+    except (OSError, http.client.HTTPException) as e:
+        # Read timeout, reset or early close after the request was written: never let it escape.
+        err = f"Network error: {type(e).__name__}: {e}"
+        log_entry["error"] = err
+        _write_log(log_file, log_entry)
+        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(err) from e
 
 
 # ── KwtSMS class ──────────────────────────────────────────────────────────────
@@ -653,7 +745,7 @@ class KwtSMS:
         """
         if not username or not password:
             raise ValueError("username and password are required")
-        # 2026-11-05 14:13 +03: identify the caller to the API (name and version only, no personal data), #939.
+        # identify the caller to the API (name and version only, no personal data).
         self.user_agent = _build_user_agent(app_name)
         self.username = username
         self.password = password
@@ -662,6 +754,9 @@ class KwtSMS:
         self.log_file = log_file
         self._cached_balance: Optional[float] = None
         self._cached_purchased: Optional[float] = None
+        # In-process client_ref memory: ref -> ("pending", None) or ("done", result). Never sent to the API.
+        self._refs: "OrderedDict[str, tuple]" = OrderedDict()
+        self._refs_lock = threading.Lock()
 
     def __repr__(self) -> str:
         return (
@@ -680,7 +775,7 @@ class KwtSMS:
 
         Optional env vars:
             KWTSMS_SENDER_ID  : Sender ID (default: "KWT-SMS", fine for testing)
-            KWTSMS_TEST_MODE  : "1" to queue without delivering (default: "0")
+            KWTSMS_TEST_MODE  : "1" or "true" (also yes, on) to queue without delivering (default: "0")
             KWTSMS_LOG_FILE   : JSONL log path (default: "kwtsms.log")
         """
         file_env = _load_env_file(env_file)
@@ -699,7 +794,7 @@ class KwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = get("KWTSMS_TEST_MODE", "0") == "1"
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # was == "1"
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in {
@@ -730,7 +825,7 @@ class KwtSMS:
         e.g. "Authentication error... → Wrong API username or password. Check KWTSMS_..."
         """
         try:
-            data = _request("balance", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _prefer_exact(_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
             if data.get("result") == "OK":
                 self._cached_balance = float(data.get("available", 0))
                 self._cached_purchased = float(data.get("purchased", 0))
@@ -774,7 +869,7 @@ class KwtSMS:
             ERR022: Try again after 24 hours
         """
         try:
-            data = _request("report", {**self._creds(), "msgid": msg_id}, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("report", {**self._creds(), "msgid": msg_id}, self.log_file, user_agent=self.user_agent)  # UA
         except RuntimeError as e:
             return {"result": "ERROR", "code": "NETWORK", "description": str(e),
                     "action": "Check your internet connection and try again."}
@@ -799,7 +894,7 @@ class KwtSMS:
                 print(result["action"])
         """
         try:
-            data = _request("senderid", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("senderid", self._creds(), self.log_file, user_agent=self.user_agent)  # UA
         except RuntimeError as e:
             return {"result": "ERROR", "code": "NETWORK", "description": str(e),
                     "action": "Check your internet connection and try again."}
@@ -824,7 +919,7 @@ class KwtSMS:
                 print(result["action"])
         """
         try:
-            data = _request("coverage", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("coverage", self._creds(), self.log_file, user_agent=self.user_agent)  # UA
         except RuntimeError as e:
             return {"result": "ERROR", "code": "NETWORK", "description": str(e),
                     "action": "Check your internet connection and try again."}
@@ -879,7 +974,7 @@ class KwtSMS:
 
         payload = {**self._creds(), "mobile": ",".join(valid_normalized)}
         try:
-            data = _request("validate", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("validate", payload, self.log_file, user_agent=self.user_agent)  # UA
             if data.get("result") == "OK":
                 mobile = data.get("mobile", {})
                 result["ok"]  = mobile.get("OK", [])
@@ -906,6 +1001,7 @@ class KwtSMS:
         mobile: Union[str, List[str]],
         message: str,
         sender: Optional[str] = None,
+        client_ref: Optional[str] = None,
     ) -> dict:
         """
         Send SMS to one or more numbers.
@@ -917,6 +1013,8 @@ class KwtSMS:
                      HTML, converts Arabic/Hindi digits to Latin).
             sender:  Optional Sender ID for this call only. Overrides self.sender_id.
                      Defaults to self.sender_id (from constructor / .env).
+            client_ref: Optional reference (max 128 chars) for up to 200 numbers. A repeat of the same
+                     reference in this process is not sent again. Never sent to the API.
 
         Returns for ≤200 numbers (raw API response):
             OK:    {"result":"OK", "msg-id":"...", "numbers":1,
@@ -932,6 +1030,14 @@ class KwtSMS:
         Note: result["unix-timestamp"] is GMT+3 server time. Log entries use UTC.
         """
         effective_sender = sender or self.sender_id
+
+        if client_ref is not None and (not isinstance(client_ref, str) or not client_ref
+                                       or len(client_ref) > CLIENT_REF_MAX_LEN):
+            return _enrich_error({
+                "result":      "ERROR",
+                "code":        "ERR_INVALID_INPUT",
+                "description": f"client_ref must be 1 to {CLIENT_REF_MAX_LEN} characters. Nothing was sent.",
+            })
 
         raw_list = mobile if isinstance(mobile, list) else [mobile]
 
@@ -978,25 +1084,63 @@ class KwtSMS:
                 "message": cleaned_message,
                 "test":    "1" if self.test_mode else "0",
             }
+            if client_ref is not None:
+                early = self._ref_begin(client_ref)
+                if early is not None:
+                    return early
             try:
-                result = _request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+                result = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
             except RuntimeError as e:
-                return {
-                    "result":      "ERROR",
-                    "code":        "NETWORK",
-                    "description": str(e),
-                    "action":      "Check your internet connection and try again.",
-                }
+                result = _failure_result(e)
+                if client_ref is not None:
+                    self._ref_end(client_ref, result)
+                return result
             if result.get("result") == "OK" and "balance-after" in result:
                 self._cached_balance = float(result["balance-after"])
             else:
                 result = _enrich_error(result)
+            if client_ref is not None:
+                self._ref_end(client_ref, result)
 
         # If some numbers were skipped, attach them so the caller knows
         if invalid:
             result["invalid"] = invalid
 
         return result
+
+    # client_ref memory ---
+
+    def _ref_begin(self, ref: str) -> Optional[dict]:
+        """Claim a reference. Returns a result to hand back (nothing is sent), or None to go ahead."""
+        with self._refs_lock:
+            entry = self._refs.get(ref)
+            if entry is None:
+                self._refs[ref] = ("pending", None)
+                while len(self._refs) > CLIENT_REF_MAX_ENTRIES:
+                    self._refs.popitem(last=False)
+                return None
+            state, stored = entry
+            if state == "pending":
+                return {
+                    "result":      "ERROR",
+                    "code":        "SEND_IN_PROGRESS",
+                    "description": "A send with this client_ref is still running. Nothing was sent.",
+                    "action":      "Wait for the first send to finish before you use this client_ref again.",
+                }
+            out = copy.deepcopy(stored)
+            if out.get("result") == "OK":
+                out["already_sent"] = True
+                out["note"] = "Already sent with this client_ref. Nothing was sent again."
+            return out
+
+    def _ref_end(self, ref: str, result: dict) -> None:
+        """Keep an OK or unknown result for the reference; forget it after any other error."""
+        with self._refs_lock:
+            if result.get("result") == "OK" or result.get("code") == "UNKNOWN_OUTCOME":
+                if ref in self._refs:
+                    self._refs[ref] = ("done", copy.deepcopy(result))
+            else:
+                self._refs.pop(ref, None)
 
     # ── send_with_retry ───────────────────────────────────────────────────────
 
@@ -1029,7 +1173,7 @@ class KwtSMS:
         Returns:
             Same dict shape as send(). Never raises.
         """
-        # 2026-10-22 15:33 +03: retry off by default and wait is a parameter (default 10), was a
+        # retry off by default and wait is a parameter (default 10), was a
         # hardcoded 3 retries x 16 s. ERR028 is opt-in with a per-account window, not a fixed 15 s.
         result = self.send(mobile, message, sender=sender)
         retries = 0
@@ -1059,7 +1203,7 @@ class KwtSMS:
         msg_ids:      List[str]  = []
         errors:       List[dict] = []
         total_nums   = 0
-        total_pts    = 0
+        total_pts    = Decimal(0)
         last_balance: Optional[float] = None
 
         for i, batch in enumerate(batches):
@@ -1076,9 +1220,11 @@ class KwtSMS:
                 if wait:
                     time.sleep(wait)
                 try:
-                    data = _request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+                    data = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
                 except RuntimeError as e:
-                    errors.append({"batch": i + 1, "code": "NETWORK", "description": str(e)})
+                    # An unknown chunk is reported and never retried; the next chunk still goes.
+                    code = "UNKNOWN_OUTCOME" if isinstance(e, UnknownOutcomeError) else "NETWORK"
+                    errors.append({"batch": i + 1, "code": code, "description": str(e)})
                     data = None
                     break
                 if data.get("code") != "ERR013" or attempt == len(ERR013_WAIT):
@@ -1087,8 +1233,9 @@ class KwtSMS:
             if data and data.get("result") == "OK":
                 msg_ids.append(data.get("msg-id", ""))
                 total_nums += int(data.get("numbers", len(batch)))
-                # 2026-12-03 21:55 +03: float, the API may return decimal credits; int() cut 1.5 to 1 (#2172)
-                total_pts  += float(data.get("points-charged", 0))
+                # float, the API may return decimal credits; int() cut 1.5 to 1
+                # Decimal sum: float addition of fractional credits drifts (0.1 + 0.2).
+                total_pts  += Decimal(str(data.get("points-charged", 0)))
                 if "balance-after" in data:
                     last_balance = float(data["balance-after"])
                     self._cached_balance = last_balance
@@ -1115,8 +1262,8 @@ class KwtSMS:
             "bulk":           True,
             "batches":        total_batches,
             "numbers":        total_nums,
-            # 2026-12-03 21:55 +03: whole totals stay int as before (#2172)
-            "points-charged": int(total_pts) if float(total_pts).is_integer() else total_pts,
+            # whole totals stay int as before
+            "points-charged": int(total_pts) if total_pts == total_pts.to_integral_value() else float(total_pts),
             "balance-after":  last_balance,
             "msg-ids":        msg_ids,
             "errors":         errors,

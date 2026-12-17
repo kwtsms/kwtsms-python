@@ -9,9 +9,19 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
+### Added
+- Unknown outcome: a send that may have reached kwtSMS without an answer returns UNKNOWN_OUTCOME and is never retried automatically.
+- Optional client_ref: a repeated send with the same reference is not sent twice.
+- Error codes ERR034, ERR035, ERR036, ERR037 (HTTPS required).
+- KWTSMS_TEST_MODE also accepts true, yes and on (any case).
+
 ### Fixed
 - Bug fixes.
-- Bulk sends (more than 200 numbers) keep decimal credit values from the API in the `points-charged` total; before, 1.5 was counted as 1. Whole totals are still returned as an `int`.
+
+### Changed
+- Credit values use the exact decimal values when the API sends them.
 
 ---
 

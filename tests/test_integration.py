@@ -6,7 +6,7 @@ Requirements:
 
 All sends use test_mode=True: messages are queued but never delivered.
 Their credits are held until you delete them from the Sending Queue in your
-kwtsms.com account (2026-10-22 15:33 +03: corrected, test sends hold credits).
+kwtsms.com account (test sends hold credits).
 
 Run:
     uv run pytest tests/test_integration.py -v
@@ -16,8 +16,8 @@ import os
 import pytest
 from kwtsms import KwtSMS
 from kwtsms._core import _load_env_file
-# 2026-11-05 11:37 +03: live sends go only to the test number (num fixture, KWTSMS_TEST_NUMBER),
-# never to a sample number; variants built at runtime (Boss 07:24, int-testnumber).
+# live sends go only to the test number (num fixture, KWTSMS_TEST_NUMBER),
+# never to a sample number; variants built at runtime.
 from conftest import to_arabic_indic
 
 # ── Skip entire module if no credentials are configured ───────────────────────
@@ -73,7 +73,7 @@ class TestCredentials:
         assert bal is not None, "balance() returned None. Check credentials"
         assert bal >= 0
 
-    # 2026-11-07 00:03 +03: wrong-credential test mocked; live failed logins trip the security log (task neg-auth-tests).
+    # wrong-credential test mocked; live failed logins trip the security log.
     # test_wrong_username/test_wrong_password removed: covered offline by
     # tests/test_api_errors.py TestWrongCredentials (mocked ERR003).
 
@@ -349,7 +349,7 @@ class TestSenderID:
 class TestErrorQuality:
     """Verify that every error response from the real API gets enriched with 'action'."""
 
-    # 2026-11-07 00:03 +03: wrong-credential test mocked; live failed logins trip the security log (task neg-auth-tests).
+    # wrong-credential test mocked; live failed logins trip the security log.
     # test_wrong_credentials_error_has_action removed: covered offline by
     # tests/test_api_errors.py TestWrongCredentials.test_verify_error_contains_action_guidance.
 

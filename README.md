@@ -142,7 +142,7 @@ Create a `.env` file in your project root (or set the same keys as environment v
 KWTSMS_USERNAME=your_api_user
 KWTSMS_PASSWORD=your_api_pass
 KWTSMS_SENDER_ID=YOUR-SENDERID   # use KWT-SMS for testing only
-KWTSMS_TEST_MODE=1                # 1 = test (safe default), 0 = live
+KWTSMS_TEST_MODE=1                # 1, true, yes or on (any case, spaces ignored) = test mode; any other value or unset = live
 KWTSMS_LOG_FILE=kwtsms.log        # JSONL log path, set to "" to disable
 ```
 
@@ -202,7 +202,7 @@ Returns `(True, float, None)` on success, `(False, None, str)` on failure. Never
 
 ---
 
-### `send(mobile, message, sender=None)` → `dict`
+### `send(mobile, message, sender=None, client_ref=None)` → `dict`
 
 Send SMS to one or more numbers.
 
@@ -233,6 +233,8 @@ result = sms.send("965XXXXXXXX", "Hello", sender="MY-APP")
 }
 ```
 
+Credit values (`points-charged`, `balance-after`, balance) use the exact decimal values when the API sends them.
+
 **ERROR response:**
 ```python
 {
@@ -253,6 +255,16 @@ result = sms.send(["965XXXXXXXX", "abc", "user@gmail.com"], "Hello")
 ```
 
 Never raises. Network failures are returned as `{"result": "ERROR", "code": "NETWORK", "description": "...", "action": "..."}`.
+
+**Unknown outcome and `client_ref`:**
+- If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset, 5xx or non-JSON reply), the result is `code="UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. `NETWORK` means the request never reached kwtSMS.
+- Optional `client_ref` (max 128 characters, up to 200 numbers per call, kept in this process only, never sent to the API): the same reference after an OK or unknown result returns that result and sends nothing; while the first send is running it returns an error. An API error does not keep the reference. Only the last 1000 references are remembered; older ones are dropped.
+
+```python
+result = sms.send("965XXXXXXXX", "Your OTP for MYAPP is: 123456", client_ref="order-1042-otp")
+if result.get("code") == "UNKNOWN_OUTCOME":
+    print(result["action"])  # check the account before you send again
+```
 
 ---
 
@@ -644,7 +656,7 @@ Before going live, make sure:
 - Message cleaning (strips emojis, hidden control characters, HTML tags; converts Arabic digits)
 - API error enrichment (`action` field added to every error response)
 - Bulk batching (auto-splits lists >200 numbers into batches of 200, 0.5s between batches)
-- ERR013 backoff (queue full: retries 3× at 30s / 60s / 120s automatically)
+- ERR013 backoff (queue full: bulk sends only, retries 3× at 30s / 60s / 120s automatically; a single send returns ERR013)
 - Balance caching (every send response includes `balance-after`, no extra API call needed)
 - JSONL logging (one line per API call, password always masked, timestamps in UTC)
 

@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from kwtsms import AsyncKwtSMS, _async
-# 2026-11-05 07:08 +03: tests that send take the num fixture (KWTSMS_TEST_NUMBER, conftest.py) and skip
-# when it is unset; no phone number is written here (int-testnumber).
+# tests that send take the num fixture (KWTSMS_TEST_NUMBER, conftest.py) and skip
+# when it is unset; no phone number is written here.
 
 def _async_client(**kwargs) -> AsyncKwtSMS:
     defaults = dict(username="python_username", password="python_password",
@@ -67,7 +67,7 @@ class TestAsyncKwtSMS:
         assert result["code"] == "ERR007"
 
 
-# 2026-11-07 01:56 +03: the async log write must leave the event loop thread (task py-async-log-blocking).
+# the async log write must leave the event loop thread.
 @pytest.mark.asyncio
 async def test_async_log_write_runs_off_the_event_loop_thread(tmp_path):
     seen = []

@@ -141,7 +141,7 @@ class TestSendBulkResults:
                 result = _client().send(_nums(350), "Test")
         assert result["points-charged"] == 350
 
-    # 2026-12-03 21:55 +03: decimal credits summed, not cut; whole totals stay int (#2172)
+    # decimal credits summed, not cut; whole totals stay int
     def test_bulk_keeps_decimal_points_charged(self):
         responses = [
             {**OK_RESPONSE, "points-charged": 300.5},

@@ -22,9 +22,13 @@ from typing import List, Optional, Union
 
 from kwtsms._core import (
     BASE_URL,
-    _build_user_agent,  # 2026-11-05 14:14 +03: UA (#939)
+    _build_user_agent,  # UA
     _enrich_error,
+    _env_flag,  # shared KWTSMS_TEST_MODE parser
     _load_env_file,
+    _prefer_exact,  # prefer *-exact credit fields
+    UnknownOutcomeError,
+    _failure_result,
     _write_log,
     clean_message,
     validate_phone_input,
@@ -37,10 +41,10 @@ except ImportError:
     _aiohttp_available = False
 
 
-# 2026-11-05 14:14 +03: user_agent parameter added, sent on every call (#939).
+# user_agent parameter added, sent on every call.
 async def _awrite_log(log_file: str, entry: dict) -> None:
-    # 2026-11-07 01:55 +03: write the JSONL log in a worker thread: a plain open() inside the event loop blocks it
-    # (Home Assistant flags it as a blocking call). No thread at all when logging is off. Task py-async-log-blocking.
+    # write the JSONL log in a worker thread: a plain open() inside the event loop blocks it
+    # (Home Assistant flags it as a blocking call). No thread at all when logging is off.
     if not log_file:
         return
     await asyncio.get_running_loop().run_in_executor(None, _write_log, log_file, entry)
@@ -65,7 +69,7 @@ async def _async_request(endpoint: str, payload: dict, log_file: str = "",
     }
     try:
         async with aiohttp.ClientSession() as session:
-            # 2026-11-05 14:14 +03: User-Agent kwtsms-python/<version>, app token first when given (#939).
+            # User-Agent kwtsms-python/<version>, app token first when given.
             async with session.post(url, json=payload,
                                     headers={"User-Agent": user_agent or _build_user_agent()},
                                     timeout=aiohttp.ClientTimeout(total=15)) as resp:
@@ -75,15 +79,22 @@ async def _async_request(endpoint: str, payload: dict, log_file: str = "",
                 except json.JSONDecodeError as exc:
                     log_entry["error"] = f"Invalid JSON response: {exc}"
                     await _awrite_log(log_file, log_entry)
-                    raise RuntimeError(f"Invalid JSON response: {exc}") from exc
+                    raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(
+                        f"Invalid JSON response: {exc}") from exc
                 log_entry["response"] = data
                 log_entry["ok"] = data.get("result") == "OK"
                 await _awrite_log(log_file, log_entry)
                 return data
-    except aiohttp.ClientError as exc:
+    except (aiohttp.ClientConnectorError, aiohttp.ClientSSLError, aiohttp.InvalidURL) as exc:
+        # Connect, DNS, TLS or URL failure: the request was never written, so a plain network error.
         log_entry["error"] = f"Network error: {exc}"
         await _awrite_log(log_file, log_entry)
         raise RuntimeError(f"Network error: {exc}") from exc
+    except (asyncio.TimeoutError, aiohttp.ClientError) as exc:
+        # Anything else may have happened after the request was written: the outcome is unknown, never a plain network error.
+        log_entry["error"] = f"Network error: {type(exc).__name__}: {exc}"
+        await _awrite_log(log_file, log_entry)
+        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(log_entry["error"]) from exc
 
 
 class AsyncKwtSMS:
@@ -100,7 +111,7 @@ class AsyncKwtSMS:
 
     def __init__(self, username: str, password: str, sender_id: str = "KWT-SMS",
                  test_mode: bool = False, log_file: str = "kwtsms.log",
-                 app_name: str = ""):  # 2026-11-05 14:14 +03: app_name for the User-Agent (#939)
+                 app_name: str = ""):  # app_name for the User-Agent
         """
         Create an AsyncKwtSMS client.
 
@@ -110,14 +121,14 @@ class AsyncKwtSMS:
             sender_id: default Sender ID shown on recipient's phone
             test_mode: if True, messages are queued but not delivered; credits are held
                        until you delete them from the Sending Queue
-                       (2026-10-22 15:33 +03: corrected, test sends do hold credits)
+                       (test sends do hold credits)
             log_file:  path to JSONL request log file, or "" to disable logging
             app_name:  optional product token of the calling app, e.g. "kwtsms-wordpress/3.5.2",
                        sent before the library token in the User-Agent
         """
         if not username or not password:
             raise ValueError("username and password are required")
-        # 2026-11-05 14:14 +03: identify the caller to the API (name and version only, no personal data), #939.
+        # identify the caller to the API (name and version only, no personal data).
         self.user_agent = _build_user_agent(app_name)
         self.username   = username
         self.password   = password
@@ -150,7 +161,7 @@ class AsyncKwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = get("KWTSMS_TEST_MODE", "0") == "1"
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # was == "1"
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in
@@ -172,7 +183,7 @@ class AsyncKwtSMS:
     async def verify(self) -> tuple:
         """Test credentials. Returns (ok: bool, balance: float | None, error: str | None)."""
         try:
-            data = await _async_request("balance", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _prefer_exact(await _async_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
             if data.get("result") == "OK":
                 self._cached_balance   = float(data.get("available", 0))
                 self._cached_purchased = float(data.get("purchased", 0))
@@ -237,10 +248,9 @@ class AsyncKwtSMS:
             "test":    "1" if self.test_mode else "0",
         }
         try:
-            result = await _async_request("send", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            result = _prefer_exact(await _async_request("send", payload, self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
         except RuntimeError as exc:
-            return {"result": "ERROR", "code": "NETWORK", "description": str(exc),
-                    "action": "Check your internet connection and try again."}
+            return _failure_result(exc)
 
         if result.get("result") == "OK" and "balance-after" in result:
             self._cached_balance = float(result["balance-after"])
@@ -260,7 +270,7 @@ class AsyncKwtSMS:
         try:
             data = await _async_request(
                 "report", {**self._creds(), "msgid": msg_id}, self.log_file,
-                user_agent=self.user_agent,  # 2026-11-05 14:14 +03: UA (#939)
+                user_agent=self.user_agent,  # UA
             )
         except RuntimeError as exc:
             return {"result": "ERROR", "code": "NETWORK", "description": str(exc),
