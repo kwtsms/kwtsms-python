@@ -27,6 +27,8 @@ from kwtsms._core import (
     _env_flag,  # 2026-12-08 14:22 +03: shared KWTSMS_TEST_MODE parser, #2172
     _load_env_file,
     _prefer_exact,  # 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+    UnknownOutcomeError,
+    _failure_result,
     _write_log,
     clean_message,
     validate_phone_input,
@@ -77,11 +79,17 @@ async def _async_request(endpoint: str, payload: dict, log_file: str = "",
                 except json.JSONDecodeError as exc:
                     log_entry["error"] = f"Invalid JSON response: {exc}"
                     await _awrite_log(log_file, log_entry)
-                    raise RuntimeError(f"Invalid JSON response: {exc}") from exc
+                    raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(
+                        f"Invalid JSON response: {exc}") from exc
                 log_entry["response"] = data
                 log_entry["ok"] = data.get("result") == "OK"
                 await _awrite_log(log_file, log_entry)
                 return data
+    except (asyncio.TimeoutError, aiohttp.ServerDisconnectedError, aiohttp.ClientPayloadError) as exc:
+        # The request may already have reached kwtSMS: the outcome is unknown, never a plain network error.
+        log_entry["error"] = f"Network error: {type(exc).__name__}: {exc}"
+        await _awrite_log(log_file, log_entry)
+        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(log_entry["error"]) from exc
     except aiohttp.ClientError as exc:
         log_entry["error"] = f"Network error: {exc}"
         await _awrite_log(log_file, log_entry)
@@ -241,8 +249,7 @@ class AsyncKwtSMS:
         try:
             result = _prefer_exact(await _async_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
         except RuntimeError as exc:
-            return {"result": "ERROR", "code": "NETWORK", "description": str(exc),
-                    "action": "Check your internet connection and try again."}
+            return _failure_result(exc)
 
         if result.get("result") == "OK" and "balance-after" in result:
             self._cached_balance = float(result["balance-after"])
