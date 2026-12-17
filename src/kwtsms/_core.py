@@ -35,7 +35,7 @@ _API_ERRORS: dict = {
     "ERR003": "Wrong API username or password. Check KWTSMS_USERNAME and KWTSMS_PASSWORD. These are your API credentials, not your account mobile number.",
     "ERR004": "This account does not have API access. Contact kwtSMS support to enable it.",
     "ERR005": "This account is blocked. Contact kwtSMS support.",
-    # 2026-11-05 07:08 +03: example number is the placeholder 965XXXXXXXX, not a real mobile (int-testnumber).
+    # example number is the placeholder 965XXXXXXXX, not a real mobile.
     "ERR006": "No valid phone numbers. Make sure each number includes the country code (e.g., 965XXXXXXXX for Kuwait, not XXXXXXXX).",
     "ERR007": "Too many numbers in a single request (maximum 200). Split into smaller batches.",
     "ERR008": "This sender ID is banned or not found. Sender IDs are case sensitive (\"Kuwait\" is not the same as \"KUWAIT\"). Check your registered sender IDs at kwtsms.com.",
@@ -53,18 +53,18 @@ _API_ERRORS: dict = {
     "ERR025": "Invalid phone number. Make sure the number includes the country code (e.g., 965XXXXXXXX for Kuwait, not XXXXXXXX).",
     "ERR026": "This country is not activated on your account. Contact kwtSMS support to enable the destination country.",
     "ERR027": "HTML tags are not allowed in the message. Remove any HTML content and try again.",
-    # 2026-10-22 15:33 +03: ERR028 text corrected, the window is opt-in and per account (10 s default), never a fixed 15 s.
+    # ERR028 text corrected, the window is opt-in and per account (10 s default), never a fixed 15 s.
     "ERR028": "Sent to the same number too soon. Duplicate SMS protection is on for this account, so the whole request was rejected and nothing was charged. Wait for the account's window (10 seconds by default) before resending.",
     "ERR029": "Message ID does not exist or is incorrect.",
     "ERR030": "Message is stuck in the send queue with an error. Delete it at kwtsms.com → Queue to recover credits.",
     "ERR031": "Message rejected: bad language detected.",
     "ERR032": "Message rejected: spam detected.",
     "ERR033": "No active coverage found. Contact kwtSMS support.",
-    # 2026-12-08 14:22 +03: ERR034-ERR036 added from the API documentation (#sec-errors), #2172.
+    # ERR034-ERR036 added from the API documentation (#sec-errors).
     "ERR034": "Your IP is a banned proxy or VPN. Send from a normal connection.",
     "ERR035": "Daily international SMS limit reached.",
     "ERR036": "Emoji are not supported.",
-    # 2026-12-10 10:13 +03: ERR037 added (HTTPS required, live 2027-01-01), #466.
+    # ERR037 added (HTTPS required).
     "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
@@ -72,15 +72,15 @@ _API_ERRORS: dict = {
 
 def _env_flag(value: str) -> bool:
     """
-    2026-12-08 14:22 +03: KWTSMS_TEST_MODE accepts 1, true, yes, on (case-insensitive, trimmed).
-    Why: only "1" was accepted, so KWTSMS_TEST_MODE=true sent LIVE SMS. #2172.
+    KWTSMS_TEST_MODE accepts 1, true, yes, on (case-insensitive, trimmed).
+    Why: only "1" was accepted, so KWTSMS_TEST_MODE=true sent LIVE SMS.
     """
     return value.strip().lower() in ("1", "true", "yes", "on")
 
 
 def _prefer_exact(data: dict) -> dict:
     """
-    2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+    Prefer *-exact credit fields.
     Use the decimal *-exact credit fields when the API sends them (accounts with a
     credit factor above 1.00): the plain key then holds the exact value, the *-exact
     key is kept. Answers without *-exact keys are returned unchanged.
@@ -561,7 +561,7 @@ def _build_user_agent(app_name: str = "") -> str:
     The app token is caller input: anything outside printable ASCII is removed
     (CR/LF would split the header, non-ASCII cannot be encoded in it), spaces
     become '-', leading/trailing '-' are trimmed, and it is cut to 64 characters.
-    2026-11-05 14:13 +03: added so kwtSMS can count accounts per integration, #939.
+    Added so kwtSMS can count accounts per integration.
     """
     from kwtsms import __version__  # late import: kwtsms/__init__.py imports this module
     app = re.sub(r"[^\x20-\x7e]+", "", app_name or "")
@@ -615,7 +615,7 @@ def _failure_result(exc: RuntimeError) -> dict:
 
 # ── HTTP request ──────────────────────────────────────────────────────────────
 
-# 2026-11-05 14:13 +03: user_agent parameter added, sent on every call (#939).
+# user_agent parameter added, sent on every call.
 def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str = "") -> dict:
     """
     POST to a kwtSMS REST/JSON API endpoint.
@@ -633,7 +633,7 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
-            # 2026-11-05 14:13 +03: kwtsms-python/<version>, app token first when given (#939).
+            # kwtsms-python/<version>, app token first when given.
             "User-Agent": user_agent or _build_user_agent(),
         },
         method="POST",
@@ -745,7 +745,7 @@ class KwtSMS:
         """
         if not username or not password:
             raise ValueError("username and password are required")
-        # 2026-11-05 14:13 +03: identify the caller to the API (name and version only, no personal data), #939.
+        # identify the caller to the API (name and version only, no personal data).
         self.user_agent = _build_user_agent(app_name)
         self.username = username
         self.password = password
@@ -794,7 +794,7 @@ class KwtSMS:
         username  = get("KWTSMS_USERNAME")
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
-        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # 2026-12-08 14:22 +03: was == "1", #2172
+        test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # was == "1"
         log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
 
         missing = [k for k, v in {
@@ -825,7 +825,7 @@ class KwtSMS:
         e.g. "Authentication error... → Wrong API username or password. Check KWTSMS_..."
         """
         try:
-            data = _prefer_exact(_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+            data = _prefer_exact(_request("balance", self._creds(), self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
             if data.get("result") == "OK":
                 self._cached_balance = float(data.get("available", 0))
                 self._cached_purchased = float(data.get("purchased", 0))
@@ -869,7 +869,7 @@ class KwtSMS:
             ERR022: Try again after 24 hours
         """
         try:
-            data = _request("report", {**self._creds(), "msgid": msg_id}, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("report", {**self._creds(), "msgid": msg_id}, self.log_file, user_agent=self.user_agent)  # UA
         except RuntimeError as e:
             return {"result": "ERROR", "code": "NETWORK", "description": str(e),
                     "action": "Check your internet connection and try again."}
@@ -894,7 +894,7 @@ class KwtSMS:
                 print(result["action"])
         """
         try:
-            data = _request("senderid", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("senderid", self._creds(), self.log_file, user_agent=self.user_agent)  # UA
         except RuntimeError as e:
             return {"result": "ERROR", "code": "NETWORK", "description": str(e),
                     "action": "Check your internet connection and try again."}
@@ -919,7 +919,7 @@ class KwtSMS:
                 print(result["action"])
         """
         try:
-            data = _request("coverage", self._creds(), self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("coverage", self._creds(), self.log_file, user_agent=self.user_agent)  # UA
         except RuntimeError as e:
             return {"result": "ERROR", "code": "NETWORK", "description": str(e),
                     "action": "Check your internet connection and try again."}
@@ -974,7 +974,7 @@ class KwtSMS:
 
         payload = {**self._creds(), "mobile": ",".join(valid_normalized)}
         try:
-            data = _request("validate", payload, self.log_file, user_agent=self.user_agent)  # 2026-11-05 14:14 +03: UA (#939)
+            data = _request("validate", payload, self.log_file, user_agent=self.user_agent)  # UA
             if data.get("result") == "OK":
                 mobile = data.get("mobile", {})
                 result["ok"]  = mobile.get("OK", [])
@@ -1089,7 +1089,7 @@ class KwtSMS:
                 if early is not None:
                     return early
             try:
-                result = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+                result = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
             except RuntimeError as e:
                 result = _failure_result(e)
                 if client_ref is not None:
@@ -1173,7 +1173,7 @@ class KwtSMS:
         Returns:
             Same dict shape as send(). Never raises.
         """
-        # 2026-10-22 15:33 +03: retry off by default and wait is a parameter (default 10), was a
+        # retry off by default and wait is a parameter (default 10), was a
         # hardcoded 3 retries x 16 s. ERR028 is opt-in with a per-account window, not a fixed 15 s.
         result = self.send(mobile, message, sender=sender)
         retries = 0
@@ -1220,7 +1220,7 @@ class KwtSMS:
                 if wait:
                     time.sleep(wait)
                 try:
-                    data = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # 2026-11-05 14:14 +03: UA (#939); 2026-12-09 15:36 +03: prefer *-exact credit fields (#2172)
+                    data = _prefer_exact(_request("send", payload, self.log_file, user_agent=self.user_agent))  # UA; prefer *-exact credit fields
                 except RuntimeError as e:
                     # An unknown chunk is reported and never retried; the next chunk still goes.
                     code = "UNKNOWN_OUTCOME" if isinstance(e, UnknownOutcomeError) else "NETWORK"
@@ -1233,7 +1233,7 @@ class KwtSMS:
             if data and data.get("result") == "OK":
                 msg_ids.append(data.get("msg-id", ""))
                 total_nums += int(data.get("numbers", len(batch)))
-                # 2026-12-03 21:55 +03: float, the API may return decimal credits; int() cut 1.5 to 1 (#2172)
+                # float, the API may return decimal credits; int() cut 1.5 to 1
                 # Decimal sum: float addition of fractional credits drifts (0.1 + 0.2).
                 total_pts  += Decimal(str(data.get("points-charged", 0)))
                 if "balance-after" in data:
@@ -1262,7 +1262,7 @@ class KwtSMS:
             "bulk":           True,
             "batches":        total_batches,
             "numbers":        total_nums,
-            # 2026-12-03 21:55 +03: whole totals stay int as before (#2172)
+            # whole totals stay int as before
             "points-charged": int(total_pts) if total_pts == total_pts.to_integral_value() else float(total_pts),
             "balance-after":  last_balance,
             "msg-ids":        msg_ids,

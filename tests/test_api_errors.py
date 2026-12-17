@@ -14,8 +14,8 @@ from unittest.mock import patch
 import pytest
 
 from kwtsms import KwtSMS
-# 2026-11-05 07:08 +03: tests that send take the num fixture (KWTSMS_TEST_NUMBER, conftest.py) and skip
-# when it is unset; no phone number is written here (int-testnumber).
+# tests that send take the num fixture (KWTSMS_TEST_NUMBER, conftest.py) and skip
+# when it is unset; no phone number is written here.
 
 
 def _client(**kwargs) -> KwtSMS:
@@ -187,7 +187,7 @@ class TestIPNotWhitelisted:
 class TestSendTooFast:
     """ERR028: sent to the same number within the account's duplicate window."""
 
-    # 2026-10-22 15:33 +03: assert the corrected text, the window is per account, not 15 s.
+    # assert the corrected text, the window is per account, not 15 s.
     def test_rate_limit_error_explains_duplicate_rule(self, num):
         resp = {"result": "ERROR", "code": "ERR028", "description": "Too fast."}
         with patch("kwtsms._core._request", return_value=resp):
@@ -338,12 +338,12 @@ class TestUnknownErrorCode:
         assert "description" in result
 
 
-# 2026-12-08 14:23 +03: ERR034-ERR036 added to the error map from the API documentation, #2172
+# ERR034-ERR036 added to the error map from the API documentation
 @pytest.mark.parametrize("code,text", [
     ("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection."),
     ("ERR035", "Daily international SMS limit reached."),
     ("ERR036", "Emoji are not supported."),
-    # 2026-12-10 10:13 +03: ERR037 added, #466
+    # ERR037 added
     ("ERR037", "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01."),
 ])
 def test_err034_to_036_have_actions(code, text):

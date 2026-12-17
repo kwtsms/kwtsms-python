@@ -38,7 +38,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/kwtsms"]
 
-# 2026-11-06 01:03 +03: keep CI config and the uv lockfile out of the sdist (wheel unaffected), ci-dryrun-all
+# keep CI config and the uv lockfile out of the sdist (wheel unaffected)
 [tool.hatch.build.targets.sdist]
 exclude = [".github", "uv.lock"]
 

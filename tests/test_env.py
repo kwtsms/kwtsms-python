@@ -96,7 +96,7 @@ def test_from_env_env_var_takes_priority_over_env_file(monkeypatch, tmp_path):
     assert sms.log_file == "env.log"
 
 
-# 2026-12-08 14:22 +03: KWTSMS_TEST_MODE parsing, true/yes/on accepted (was only "1"), #2172
+# KWTSMS_TEST_MODE parsing, true/yes/on accepted (was only "1")
 @pytest.mark.parametrize("value,expected", [
     ("1", True), ("true", True), ("TRUE", True), (" yes ", True), ("on", True),
     ("0", False), ("false", False), ("", False), (None, False),

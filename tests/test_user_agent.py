@@ -1,7 +1,5 @@
 """
 FILE:      tests/test_user_agent.py
-CREATED:   2026-11-05 14:14 +03
-TASK:      Vikunja #939 (int-measure-signups)
 AUTHOR:    M Alhassoun
 WHAT:      Unit tests for the User-Agent kwtsms-python/<version> and the optional app token.
 WHY:       kwtSMS counts accounts per integration from the User-Agent; it must be exact and header-safe.

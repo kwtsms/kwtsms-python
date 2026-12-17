@@ -1,7 +1,7 @@
 """Tests for normalize_phone(), validate_phone_input(), find_country_code(), validate_phone_format()."""
 from kwtsms import normalize_phone, validate_phone_input, find_country_code, validate_phone_format
-# 2026-11-05 07:08 +03: the test number comes from the num fixture (KWTSMS_TEST_NUMBER, conftest.py);
-# format variants are built from it at runtime, no number is written here (int-testnumber).
+# the test number comes from the num fixture (KWTSMS_TEST_NUMBER, conftest.py);
+# format variants are built from it at runtime, no number is written here.
 from conftest import to_arabic_indic, to_persian
 
 

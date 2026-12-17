@@ -1,7 +1,7 @@
 from kwtsms import parse_webhook
 
-# 2026-11-05 07:08 +03: parse_webhook passes "mobile" through unchanged, so the docs placeholder
-# is enough here; no phone number is written in tests (int-testnumber).
+# parse_webhook passes "mobile" through unchanged, so the docs placeholder
+# is enough here; no phone number is written in tests.
 
 VALID_PAYLOAD = {
     "msg-id":       "abc123",
