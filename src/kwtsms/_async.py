@@ -85,15 +85,16 @@ async def _async_request(endpoint: str, payload: dict, log_file: str = "",
                 log_entry["ok"] = data.get("result") == "OK"
                 await _awrite_log(log_file, log_entry)
                 return data
-    except (asyncio.TimeoutError, aiohttp.ServerDisconnectedError, aiohttp.ClientPayloadError) as exc:
-        # The request may already have reached kwtSMS: the outcome is unknown, never a plain network error.
-        log_entry["error"] = f"Network error: {type(exc).__name__}: {exc}"
-        await _awrite_log(log_file, log_entry)
-        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(log_entry["error"]) from exc
-    except aiohttp.ClientError as exc:
+    except (aiohttp.ClientConnectorError, aiohttp.ClientSSLError, aiohttp.InvalidURL) as exc:
+        # Connect, DNS, TLS or URL failure: the request was never written, so a plain network error.
         log_entry["error"] = f"Network error: {exc}"
         await _awrite_log(log_file, log_entry)
         raise RuntimeError(f"Network error: {exc}") from exc
+    except (asyncio.TimeoutError, aiohttp.ClientError) as exc:
+        # Anything else may have happened after the request was written: the outcome is unknown, never a plain network error.
+        log_entry["error"] = f"Network error: {type(exc).__name__}: {exc}"
+        await _awrite_log(log_file, log_entry)
+        raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(log_entry["error"]) from exc
 
 
 class AsyncKwtSMS:

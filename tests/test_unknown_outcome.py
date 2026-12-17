@@ -171,3 +171,66 @@ class TestClientRef:
                 c.send(NUMBER, "Hi", client_ref=f"r{i}")
         assert len(c._refs) == 1000
         assert "r0" not in c._refs and "r1004" in c._refs
+
+
+class _FailingSession:
+    """Stand-in for aiohttp.ClientSession whose post() raises the given error."""
+
+    def __init__(self, error):
+        self._error = error
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def post(self, *args, **kwargs):
+        raise self._error
+
+
+def _async_send(error):
+    import asyncio
+    from kwtsms import _async
+    with patch("kwtsms._async.aiohttp.ClientSession", return_value=_FailingSession(error)):
+        return asyncio.run(_async._async_request("send", {"username": "u"}))
+
+
+class TestAsyncUnknown:
+    def test_reset_after_write_is_unknown(self):
+        import pytest
+        aiohttp = pytest.importorskip("aiohttp")
+        from kwtsms._core import UnknownOutcomeError
+        for err in (aiohttp.ClientOSError(104, "reset"), aiohttp.ServerDisconnectedError(),
+                    aiohttp.ClientPayloadError("cut"), TimeoutError("t")):
+            try:
+                _async_send(err)
+                raise AssertionError("no error raised")
+            except UnknownOutcomeError:
+                pass
+
+    def test_pre_request_failures_stay_network(self):
+        import pytest
+        aiohttp = pytest.importorskip("aiohttp")
+        from kwtsms._core import UnknownOutcomeError
+        key = type("K", (), {"ssl": None, "host": "h", "port": 443})()
+        for err in (aiohttp.ClientConnectorError(key, OSError("refused")),
+                    aiohttp.ClientSSLError(key, OSError("tls")),
+                    aiohttp.InvalidURL("bad")):
+            try:
+                _async_send(err)
+                raise AssertionError("no error raised")
+            except UnknownOutcomeError:
+                raise AssertionError("must stay a network error")
+            except RuntimeError:
+                pass
+
+
+class TestBulkCreditTotal:
+    def test_fractional_credits_do_not_drift(self):
+        numbers = [f"9655{i:07d}" for i in range(400)]
+        part = {"result": "OK", "msg-id": "m", "numbers": 200, "points-charged": 0.1, "balance-after": 9}
+        with patch("kwtsms._core.urlopen", side_effect=[_resp(part), _resp({**part, "points-charged": 0.2})]), \
+                patch("kwtsms._core.time.sleep"):
+            result = _client().send(numbers, "Hi")
+        assert result["points-charged"] == 0.3

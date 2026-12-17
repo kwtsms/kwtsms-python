@@ -13,6 +13,7 @@ import time
 import unicodedata
 from collections import OrderedDict
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import List, Optional, Union
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -1202,7 +1203,7 @@ class KwtSMS:
         msg_ids:      List[str]  = []
         errors:       List[dict] = []
         total_nums   = 0
-        total_pts    = 0
+        total_pts    = Decimal(0)
         last_balance: Optional[float] = None
 
         for i, batch in enumerate(batches):
@@ -1233,7 +1234,8 @@ class KwtSMS:
                 msg_ids.append(data.get("msg-id", ""))
                 total_nums += int(data.get("numbers", len(batch)))
                 # 2026-12-03 21:55 +03: float, the API may return decimal credits; int() cut 1.5 to 1 (#2172)
-                total_pts  += float(data.get("points-charged", 0))
+                # Decimal sum: float addition of fractional credits drifts (0.1 + 0.2).
+                total_pts  += Decimal(str(data.get("points-charged", 0)))
                 if "balance-after" in data:
                     last_balance = float(data["balance-after"])
                     self._cached_balance = last_balance
@@ -1261,7 +1263,7 @@ class KwtSMS:
             "batches":        total_batches,
             "numbers":        total_nums,
             # 2026-12-03 21:55 +03: whole totals stay int as before (#2172)
-            "points-charged": int(total_pts) if float(total_pts).is_integer() else total_pts,
+            "points-charged": int(total_pts) if total_pts == total_pts.to_integral_value() else float(total_pts),
             "balance-after":  last_balance,
             "msg-ids":        msg_ids,
             "errors":         errors,

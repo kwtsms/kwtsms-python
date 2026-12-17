@@ -258,7 +258,7 @@ Never raises. Network failures are returned as `{"result": "ERROR", "code": "NET
 
 **Unknown outcome and `client_ref`:**
 - If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset, 5xx or non-JSON reply), the result is `code="UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. `NETWORK` means the request never reached kwtSMS.
-- Optional `client_ref` (max 128 characters, up to 200 numbers per call, kept in this process only, never sent to the API): the same reference after an OK or unknown result returns that result and sends nothing; while the first send is running it returns an error. An API error does not keep the reference.
+- Optional `client_ref` (max 128 characters, up to 200 numbers per call, kept in this process only, never sent to the API): the same reference after an OK or unknown result returns that result and sends nothing; while the first send is running it returns an error. An API error does not keep the reference. Only the last 1000 references are remembered; older ones are dropped.
 
 ```python
 result = sms.send("965XXXXXXXX", "Your OTP for MYAPP is: 123456", client_ref="order-1042-otp")
