@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
 from kwtsms import KwtSMS
+from kwtsms._core import UnknownOutcomeError
 
 NUMBER = "96550000001"
 ACTION = ("The message may have been accepted. Check the Sending Queue or message "
@@ -236,3 +237,38 @@ class TestBulkCreditTotal:
                 patch("kwtsms._core.time.sleep"):
             result = _client().send(numbers, "Hi")
         assert result["points-charged"] == 0.3
+
+
+def _bulk(outcomes, **kw):
+    nums = [f"9659{i:07d}" for i in range(201)]
+    with patch("kwtsms._core._request", side_effect=outcomes) as req, patch("kwtsms._core.time.sleep"):
+        return _bulk_client().send(nums, "Hi", **kw), req.call_count
+
+
+def _bulk_client():
+    return KwtSMS("python_username", "python_password", log_file="", test_mode=True)
+
+
+def test_client_ref_over_200_numbers_sends_nothing():
+    r, calls = _bulk([], client_ref="r1")
+    assert (r["result"], r["code"], calls) == ("ERROR", "ERR_INVALID_INPUT", 0)
+
+
+def test_client_ref_with_200_numbers_is_accepted():
+    nums = [f"9659{i:07d}" for i in range(200)]
+    ok = {"result": "OK", "msg-id": "a", "numbers": 200, "points-charged": 200, "balance-after": 1}
+    with patch("kwtsms._core._request", return_value=ok) as req:
+        assert _bulk_client().send(nums, "Hi", client_ref="r1")["result"] == "OK"
+    assert req.call_count == 1
+
+
+def test_bulk_nothing_accepted_and_one_lost_is_unknown():
+    r, calls = _bulk([{"result": "ERROR", "code": "ERR010", "description": "x"}, UnknownOutcomeError("no answer")])
+    assert (r["result"], r["code"], calls) == ("ERROR", "UNKNOWN_OUTCOME", 2)
+    assert "Sending Queue" in r["action"]
+    assert [e["code"] for e in r["errors"]] == ["ERR010", "UNKNOWN_OUTCOME"]
+
+
+def test_bulk_all_refused_has_no_unknown_code():
+    r, _ = _bulk([{"result": "ERROR", "code": "ERR010", "description": "x"}] * 2)
+    assert r["result"] == "ERROR" and r.get("code") != "UNKNOWN_OUTCOME"

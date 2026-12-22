@@ -1074,6 +1074,13 @@ class KwtSMS:
                 "description": "Message is empty after cleaning (contained only emojis or invisible characters).",
             })
 
+        if client_ref is not None and len(valid_numbers) > 200:
+            return _enrich_error({
+                "result":      "ERROR",
+                "code":        "ERR_INVALID_INPUT",
+                "description": "client_ref works for at most 200 numbers per call. Nothing was sent.",
+            })
+
         if len(valid_numbers) > 200:
             result = self._send_bulk(valid_numbers, cleaned_message, effective_sender)
         else:
@@ -1257,7 +1264,7 @@ class KwtSMS:
         else:
             overall = "PARTIAL"
 
-        return {
+        out = {
             "result":         overall,
             "bulk":           True,
             "batches":        total_batches,
@@ -1268,3 +1275,9 @@ class KwtSMS:
             "msg-ids":        msg_ids,
             "errors":         errors,
         }
+        # Nothing confirmed, but a lost batch may have been accepted: not a plain failure.
+        if ok_count == 0:
+            lost = next((e for e in errors if e["code"] == "UNKNOWN_OUTCOME"), None)
+            if lost is not None:
+                out.update(_unknown_outcome_result(lost["description"]))
+        return out

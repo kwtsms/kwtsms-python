@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+- A send to more than 200 numbers with a `client_ref` returns an error and sends nothing. Before, the reference was ignored.
+- A send to more than 200 numbers where no batch was accepted and at least one has no answer now returns `UNKNOWN_OUTCOME` as its code.
+
 ## [0.9.1] - 2026-12-24
 
 ### Changed
