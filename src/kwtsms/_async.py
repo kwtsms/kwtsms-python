@@ -110,7 +110,7 @@ class AsyncKwtSMS:
     """
 
     def __init__(self, username: str, password: str, sender_id: str = "KWT-SMS",
-                 test_mode: bool = False, log_file: str = "kwtsms.log",
+                 test_mode: bool = False, log_file: str = "",
                  app_name: str = ""):  # app_name for the User-Agent
         """
         Create an AsyncKwtSMS client.
@@ -162,7 +162,7 @@ class AsyncKwtSMS:
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
         test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # was == "1"
-        log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
+        log_file  = get("KWTSMS_LOG_FILE", "")
 
         missing = [k for k, v in
                    {"KWTSMS_USERNAME": username, "KWTSMS_PASSWORD": password}.items()

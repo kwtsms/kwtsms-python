@@ -25,7 +25,7 @@ from kwtsms import KwtSMS
 #   KWTSMS_PASSWORD=your_api_password
 #   KWTSMS_SENDER_ID=MY-BRAND
 #   KWTSMS_TEST_MODE=1           # set to 0 when going live
-#   KWTSMS_LOG_FILE=kwtsms.log
+#   KWTSMS_LOG_FILE=
 
 sms = KwtSMS.from_env()
 

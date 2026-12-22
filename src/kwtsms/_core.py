@@ -726,7 +726,7 @@ class KwtSMS:
         password: str,
         sender_id: str = "KWT-SMS",
         test_mode: bool = False,
-        log_file: str = "kwtsms.log",
+        log_file: str = "",
         app_name: str = "",
     ):
         """
@@ -776,7 +776,7 @@ class KwtSMS:
         Optional env vars:
             KWTSMS_SENDER_ID  : Sender ID (default: "KWT-SMS", fine for testing)
             KWTSMS_TEST_MODE  : "1" or "true" (also yes, on) to queue without delivering (default: "0")
-            KWTSMS_LOG_FILE   : JSONL log path (default: "kwtsms.log")
+            KWTSMS_LOG_FILE   : JSONL log path (default: empty, no log file)
         """
         file_env = _load_env_file(env_file)
 
@@ -795,7 +795,7 @@ class KwtSMS:
         password  = get("KWTSMS_PASSWORD")
         sender_id = get("KWTSMS_SENDER_ID", "KWT-SMS")
         test_mode = _env_flag(get("KWTSMS_TEST_MODE", "0"))  # was == "1"
-        log_file  = get("KWTSMS_LOG_FILE", "kwtsms.log")
+        log_file  = get("KWTSMS_LOG_FILE", "")
 
         missing = [k for k, v in {
             "KWTSMS_USERNAME": username,

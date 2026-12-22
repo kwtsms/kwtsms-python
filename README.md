@@ -143,7 +143,7 @@ KWTSMS_USERNAME=your_api_user
 KWTSMS_PASSWORD=your_api_pass
 KWTSMS_SENDER_ID=YOUR-SENDERID   # use KWT-SMS for testing only
 KWTSMS_TEST_MODE=1                # 1, true, yes or on (any case, spaces ignored) = test mode; any other value or unset = live
-KWTSMS_LOG_FILE=kwtsms.log        # JSONL log path, set to "" to disable
+KWTSMS_LOG_FILE=
 ```
 
 `from_env()` checks environment variables first, then the `.env` file as fallback.
@@ -164,7 +164,7 @@ sms = KwtSMS(
     password="python_password",
     sender_id="YOUR-SENDERID",  # default "KWT-SMS" (testing only)
     test_mode=False,             # default False
-    log_file="kwtsms.log",       # default "kwtsms.log", "" to disable
+    log_file="",                 # full path of a request log; default: no log file
 )
 ```
 
@@ -667,15 +667,13 @@ Before going live, make sure:
 
 ## Logging
 
-One JSON line per API call written to `kwtsms.log` (or the path in `KWTSMS_LOG_FILE`). Password is always masked.
+No log file is written by default. To keep one, set `log_file` or `KWTSMS_LOG_FILE` to a full path outside any web folder: it holds phone numbers and message texts. One JSON line per API call. Password is always masked.
 
 ```json
 {"ts":"2026-03-04T10:00:00+00:00","endpoint":"send","request":{"username":"python_username","password":"***","sender":"MYAPP","mobile":"965XXXXXXXX","message":"Your OTP is: 123456","test":"0"},"response":{"result":"OK","msg-id":"f4c841ad...","numbers":1,"points-charged":1,"balance-after":149,"unix-timestamp":1741082400},"ok":true,"error":null}
 ```
 
 > `ts` is always **UTC**. `unix-timestamp` inside `response` is **GMT+3** (Asia/Kuwait server time).
-
-Set `log_file=""` or `KWTSMS_LOG_FILE=` to disable logging.
 
 ---
 

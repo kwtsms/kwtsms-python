@@ -28,7 +28,7 @@ KWTSMS_USERNAME=your_api_username   # API user, NOT your phone number or website
 KWTSMS_PASSWORD=your_api_password
 KWTSMS_SENDER_ID=KWT-SMS            # Replace with a private Sender ID before production
 KWTSMS_TEST_MODE=1                  # Set to 0 when ready to deliver real messages
-KWTSMS_LOG_FILE=kwtsms.log          # Leave empty to disable request logging
+KWTSMS_LOG_FILE=
 ```
 
 Credentials: kwtsms.com: Account: API.

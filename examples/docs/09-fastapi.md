@@ -26,7 +26,7 @@ KWTSMS_USERNAME=your_api_username
 KWTSMS_PASSWORD=your_api_password
 KWTSMS_SENDER_ID=MY-BRAND
 KWTSMS_TEST_MODE=1     # set to 0 in production
-KWTSMS_LOG_FILE=kwtsms.log
+KWTSMS_LOG_FILE=
 ```
 
 ### Run
