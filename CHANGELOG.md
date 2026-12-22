@@ -13,6 +13,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - A send to more than 200 numbers with a `client_ref` returns an error and sends nothing. Before, the reference was ignored.
 - A send to more than 200 numbers where no batch was accepted and at least one has no answer now returns `UNKNOWN_OUTCOME` as its code.
 
+### Changed
+- The `async` extra needs aiohttp 3.14.4 or newer on Python 3.10 and up (3.10.11 on Python 3.8 and 3.9).
+
 ## [0.9.1] - 2026-12-24
 
 ### Changed
