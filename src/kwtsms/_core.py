@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import List, Optional, Union
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, urlopen
 
 BASE_URL = "https://www.kwtsms.com/API/"
 
@@ -659,6 +659,10 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         },
         method="POST",
     )
+    if endpoint == "send":
+        # Follow no redirect: urllib sees its redirect limit as reached and raises HTTPError instead.
+        # Set on the request, so an opener installed by the application (a proxy) still applies.
+        req.redirect_dict = {i: 1 for i in range(HTTPRedirectHandler.max_redirections)}
 
     safe_payload = {k: ("***" if k == "password" else v) for k, v in payload.items()}
     log_entry = {
@@ -690,6 +694,8 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         # Try to parse it: if it succeeds, return the JSON dict like a normal error
         # response instead of raising, so callers get a consistent dict every time.
         try:
+            if endpoint == "send" and 300 <= e.code < 400:
+                raise ValueError("a redirect is not an answer to a send")
             err_body = e.read().decode("utf-8")
             data = json.loads(err_body)
             if _is_reply(data) if endpoint == "send" else isinstance(data, dict):

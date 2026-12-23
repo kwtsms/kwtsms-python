@@ -412,6 +412,42 @@ class TestUnusableReply:
         assert [(e["batch"], e["code"]) for e in result["errors"]] == [(2, "UNKNOWN_OUTCOME")]
 
 
+class TestSyncRedirect:
+    """The sync client against a local server: a redirect on send is not followed."""
+
+    @pytest.mark.parametrize("body", [b"", b'{"result":"ERROR","code":"ERR003"}'])
+    @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+    def test_send_is_unknown_and_nothing_follows(self, status, body):
+        hits = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                hits.append(self.command)
+                code, data = (status, body) if len(hits) == 1 else (200, json.dumps(OK).encode())
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                if 300 <= code < 400:
+                    self.send_header("Location", "/again/")
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_GET = do_POST
+
+            def log_message(self, *_a):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with patch("kwtsms._core.BASE_URL", f"http://127.0.0.1:{server.server_port}/"):
+                _assert_unknown(_client().send(NUMBER, "Hi"))
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert hits == ["POST"]
+
+
 class TestAsyncReply:
     """The async client against a local server: same rules, and no redirect is followed."""
 
