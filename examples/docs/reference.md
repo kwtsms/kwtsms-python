@@ -93,7 +93,7 @@ the same name, which harms deliverability and brand recognition.
 | Code | Description | Action |
 |------|-------------|--------|
 | `ERR009` | Empty message | Provide non-empty text. Emoji-only messages are caught locally |
-| `ERR012` | Message too long (> 6 SMS pages) | Shorten the message |
+| `ERR012` | Message too long (> 7 SMS pages) | Shorten the message |
 | `ERR027` | HTML tags in message | Remove HTML. `send()` strips HTML automatically via `clean_message()` |
 | `ERR031` | Bad language detected | Review message content |
 | `ERR032` | Spam detected | Review message content and send frequency |

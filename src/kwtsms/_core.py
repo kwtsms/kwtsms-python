@@ -43,7 +43,7 @@ _API_ERRORS: dict = {
     "ERR009": "Message is empty. Provide a non-empty message text.",
     "ERR010": "Account balance is zero. Recharge credits at kwtsms.com.",
     "ERR011": "Insufficient balance for this send. Buy more credits at kwtsms.com.",
-    "ERR012": "Message is too long (over 6 SMS pages). Shorten your message.",
+    "ERR012": "Message is too long (over 7 SMS pages). Shorten your message.",
     "ERR013": "Send queue is full (1000 messages). Wait a moment and try again.",
     "ERR019": "No delivery reports found for this message.",
     "ERR020": "Message ID does not exist. Make sure you saved the msg-id from the send response.",
@@ -324,7 +324,8 @@ def normalize_phone(phone: str) -> str:
     # 1. Convert Arabic-Indic and Extended Arabic-Indic digits to Latin
     phone = phone.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'))
     # 2. Strip every non-digit character (spaces, +, dashes, dots, brackets, etc.)
-    phone = re.sub(r'\D', '', phone)
+    #    ASCII only: the API does not accept digits of other scripts
+    phone = re.sub(r'[^0-9]', '', phone)
     # 3. Strip leading zeros (handles 00 country code prefix)
     phone = phone.lstrip('0')
     # 4. Strip domestic trunk prefix (leading 0 after country code)
@@ -371,6 +372,11 @@ def validate_phone_input(phone: str) -> tuple:
     # 2. Email address entered by mistake
     if "@" in raw:
         return False, f"'{raw}' is an email address, not a phone number", ""
+
+    # Dropping a digit of another script would change the number, so refuse it
+    if any(c.isdecimal() and not ('0' <= c <= '9' or '\u0660' <= c <= '\u0669' or '\u06f0' <= c <= '\u06f9')
+           for c in raw):
+        return False, f"'{raw}' contains digits that are not supported. Use 0-9 or Arabic digits", ""
 
     # 3. Normalize (Arabic digits → Latin, strip non-digits, strip leading zeros,
     #    strip domestic trunk prefix after country code)
@@ -435,6 +441,11 @@ def _char_is_sms_safe(cp: int) -> bool:
         or 0x1F000 <= cp <= 0x1F0FF # mahjong tiles + playing cards
         or 0x1F1E0 <= cp <= 0x1F1FF # regional indicator symbols (country flags)
         or cp == 0x20E3             # combining enclosing keycap (1️⃣ 2️⃣ etc.)
+        or 0x231A <= cp <= 0x231B   # watch, hourglass
+        or 0x23E9 <= cp <= 0x23FA   # media buttons, clocks
+        or 0x25FD <= cp <= 0x25FE   # small squares
+        or 0x2B1B <= cp <= 0x2B1C   # large squares
+        or cp in (0x2B50, 0x2B55)   # star, circle
         or 0xE0000 <= cp <= 0xE007F # tags block (subdivision flags e.g. 🏴󠁧󠁢󠁥󠁮󠁧󠁿)
     )
 
@@ -466,8 +477,12 @@ def clean_message(text: str) -> str:
         '01234567890123456789'
     ))
 
-    # 2. Strip HTML tags. [^>] matches \n so multi-line tags are also stripped.
-    text = re.sub(r'<[^>]+>', '', text)
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+
+    # 2. Strip HTML tags: "<" must be followed by a letter, "/" + letter, "!" or "?",
+    #    so "1 < 2" is kept. Only the part up to the last ">" is searched (linear time).
+    end = text.rfind('>') + 1
+    text = re.sub(r'<(?=[A-Za-z!?]|/[A-Za-z])[^>]*>', '', text[:end]) + text[end:]
 
     # 3. Remove emojis and pictographic characters across major Unicode ranges
     text = ''.join(c for c in text if _char_is_sms_safe(ord(c)))

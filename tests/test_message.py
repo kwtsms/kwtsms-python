@@ -93,3 +93,23 @@ def test_emoji_only_with_spaces_cleans_to_spaces():
     result = clean_message(" 🎉 ")
     assert "🎉" not in result
     assert result.strip() == ""
+
+
+def test_keeps_comparison_signs():
+    for text in ("1 < 2", "1<2", "price <5 KD", "a < b > c", "x <> y", "5 <6 and 7> 3"):
+        assert clean_message(text) == text
+
+
+def test_strips_tags_and_comments():
+    assert clean_message("<b>x</b>") == "x"
+    assert clean_message("a<br/>b<!-- c -->") == "ab"
+
+
+def test_strips_emoji_outside_the_main_blocks():
+    assert clean_message("\u231a\u23f0\u2b50\u2b55\u2b1b\u25fd") == ""
+    assert clean_message("\u2192 \u00d7 \u20ac") == "\u2192 \u00d7 \u20ac"
+
+
+def test_line_endings_and_hidden_marks():
+    assert clean_message("a\r\nb\rc") == "a\nb\nc"
+    assert clean_message("a\u061cb\u180ec\u0085d\u200ee") == "abcde"

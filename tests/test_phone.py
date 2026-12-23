@@ -269,3 +269,11 @@ def test_format_invalid_india_prefix():
     ok, error = validate_phone_format("911234567890")
     assert ok is False
     assert "India" in error
+
+
+def test_digits_of_other_scripts_are_dropped_and_invalid():
+    assert normalize_phone("9655000\u096b000") == "9655000000"
+    for raw in ("\u096f" * 8, "9655000000\u0966", "\uff19\uff16\uff1550000000"):
+        ok, error, _ = validate_phone_input(raw)
+        assert not ok
+        assert "not supported" in error
