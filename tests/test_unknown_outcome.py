@@ -1,13 +1,17 @@
 """Unknown outcome and client_ref behaviour of send()."""
+import asyncio
 import http.client
 import io
 import json
 import socket
 import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
 
-from kwtsms import KwtSMS
+import pytest
+
+from kwtsms import AsyncKwtSMS, KwtSMS
 from kwtsms._core import UnknownOutcomeError
 
 NUMBER = "96550000001"
@@ -29,6 +33,21 @@ def _resp(data: dict):
 
 def _http_error(code=502):
     return HTTPError("https://x/send/", code, "Bad Gateway", {}, io.BytesIO(b"<html>bad gateway</html>"))
+
+
+def _raw(body: bytes):
+    r = _resp({})
+    r.read.return_value = body
+    return r
+
+
+def _assert_reused(result):
+    assert result == {
+        "result": "ERROR",
+        "code": "REFERENCE_REUSED",
+        "description": "This client reference was already used for a different message.",
+        "action": "Use a new reference for each new message.",
+    }
 
 
 def _assert_unknown(result):
@@ -272,3 +291,161 @@ def test_bulk_nothing_accepted_and_one_lost_is_unknown():
 def test_bulk_all_refused_has_no_unknown_code():
     r, _ = _bulk([{"result": "ERROR", "code": "ERR010", "description": "x"}] * 2)
     assert r["result"] == "ERROR" and r.get("code") != "UNKNOWN_OUTCOME"
+
+
+class TestReferenceContent:
+    @pytest.mark.parametrize("args", [
+        (NUMBER, "Other code", None),
+        ("96550000002", "Hi", None),
+        (NUMBER, "Hi", "OTHER"),
+    ])
+    def test_finished_ref_with_other_content_is_refused(self, args):
+        with patch("kwtsms._core.urlopen", return_value=_resp(OK)) as m:
+            c = _client()
+            c.send(NUMBER, "Hi", client_ref="r1")
+            _assert_reused(c.send(args[0], args[1], sender=args[2], client_ref="r1"))
+        assert m.call_count == 1
+
+    def test_other_test_flag_is_refused(self):
+        with patch("kwtsms._core.urlopen", return_value=_resp(OK)) as m:
+            c = _client()
+            c.send(NUMBER, "Hi", client_ref="r1")
+            c.test_mode = False
+            _assert_reused(c.send(NUMBER, "Hi", client_ref="r1"))
+        assert m.call_count == 1
+
+    def test_running_ref_with_other_content_is_refused(self):
+        c = _client()
+        inner = []
+
+        def during_send(*_a, **_k):
+            inner.append(c.send(NUMBER, "Other", client_ref="r1"))
+            return _resp(OK)
+
+        with patch("kwtsms._core.urlopen", side_effect=during_send) as m:
+            assert c.send(NUMBER, "Hi", client_ref="r1")["result"] == "OK"
+        _assert_reused(inner[0])
+        assert m.call_count == 1
+
+    def test_order_and_duplicates_of_numbers_do_not_matter(self):
+        with patch("kwtsms._core.urlopen", return_value=_resp(OK)) as m:
+            c = _client()
+            c.send([NUMBER, "96550000002"], "Hi", client_ref="r1")
+            again = c.send(["96550000002", NUMBER, "+" + NUMBER], "Hi", client_ref="r1")
+        assert again["already_sent"] is True
+        assert m.call_count == 1
+
+    def test_limit_never_drops_a_running_ref(self):
+        c = _client()
+        inner = []
+        busy = []
+
+        def during_send(*_a, **_k):
+            if not busy:
+                busy.append(1)
+                for i in range(1005):
+                    c.send(NUMBER, "Hi", client_ref=f"n{i}")
+                inner.append(c.send(NUMBER, "Hi", client_ref="slow"))
+            return _resp(OK)
+
+        with patch("kwtsms._core.urlopen", side_effect=during_send) as m:
+            c.send(NUMBER, "Hi", client_ref="slow")
+        assert inner[0]["code"] == "SEND_IN_PROGRESS"
+        assert m.call_count == 1006
+        assert len(c._refs) == 1000
+
+    def test_store_grows_when_nothing_is_finished(self):
+        c = _client()
+        for i in range(1002):
+            assert c._ref_begin(f"p{i}", "x") is None
+        assert c._ref_begin("p0", "x")["code"] == "SEND_IN_PROGRESS"
+
+    def test_interrupted_send_keeps_the_ref_unknown(self):
+        c = _client()
+        with patch("kwtsms._core.urlopen", side_effect=KeyboardInterrupt) as m:
+            with pytest.raises(KeyboardInterrupt):
+                c.send(NUMBER, "Hi", client_ref="r1")
+            _assert_unknown(c.send(NUMBER, "Hi", client_ref="r1"))
+        assert m.call_count == 1
+
+
+BAD_REPLIES = [b"[]", b"null", b'"ok"', b"42", b'{"message":"bad gateway"}', b"\xff\xfe{"]
+
+
+class TestUnusableReply:
+    @pytest.mark.parametrize("body", BAD_REPLIES)
+    def test_200_is_unknown_and_ref_is_kept(self, body):
+        with patch("kwtsms._core.urlopen", return_value=_raw(body)) as m:
+            c = _client()
+            _assert_unknown(c.send(NUMBER, "Hi", client_ref="r1"))
+            _assert_unknown(c.send(NUMBER, "Hi", client_ref="r1"))
+        assert m.call_count == 1
+
+    @pytest.mark.parametrize("status", [502, 504])
+    @pytest.mark.parametrize("body", BAD_REPLIES)
+    def test_5xx_is_unknown(self, status, body):
+        err = HTTPError("https://x/send/", status, "Bad Gateway", {}, io.BytesIO(body))
+        with patch("kwtsms._core.urlopen", side_effect=err):
+            _assert_unknown(_client().send(NUMBER, "Hi"))
+
+    def test_error_code_with_5xx_stays_that_code(self):
+        body = b'{"result":"ERROR","code":"ERR003","description":"x"}'
+        err = HTTPError("https://x/send/", 502, "Bad Gateway", {}, io.BytesIO(body))
+        with patch("kwtsms._core.urlopen", side_effect=err):
+            assert _client().send(NUMBER, "Hi")["code"] == "ERR003"
+
+    @pytest.mark.parametrize("body", [b"[]", b"\xff\xfe{"])
+    def test_other_calls_do_not_crash(self, body):
+        with patch("kwtsms._core.urlopen", return_value=_raw(body)):
+            ok, balance, error = _client().verify()
+        assert ok is False and error
+
+    @pytest.mark.parametrize("body", BAD_REPLIES)
+    def test_bulk_keeps_sent_batches_and_goes_on(self, body):
+        numbers = [f"9655{i:07d}" for i in range(450)]
+        with patch("kwtsms._core.urlopen", side_effect=[_resp(OK), _raw(body), _resp(OK)]) as m, \
+                patch("kwtsms._core.time.sleep"):
+            result = _client().send(numbers, "Hi")
+        assert m.call_count == 3
+        assert result["result"] == "PARTIAL"
+        assert result["msg-ids"] == ["abc", "abc"]
+        assert [(e["batch"], e["code"]) for e in result["errors"]] == [(2, "UNKNOWN_OUTCOME")]
+
+
+class TestAsyncReply:
+    """The async client against a local server: same rules, and no redirect is followed."""
+
+    @pytest.mark.parametrize("status,body", [
+        (200, b"[]"), (200, b"null"), (200, b'"ok"'), (502, b'{"message":"x"}'),
+        (504, b"\xff\xfe{"), (200, b"\xff\xfe{"), (307, b""), (308, b""),
+    ])
+    def test_send_is_unknown_and_posted_once(self, status, body):
+        pytest.importorskip("aiohttp")
+        hits = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                hits.append(self.path)
+                self.rfile.read(int(self.headers["Content-Length"]))
+                code, data = (status, body) if len(hits) == 1 else (200, json.dumps(OK).encode())
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                if 300 <= code < 400:
+                    self.send_header("Location", "/again/")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *_a):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with patch("kwtsms._async.BASE_URL", f"http://127.0.0.1:{server.server_port}/"):
+                sms = AsyncKwtSMS("u", "p", sender_id="TEST", test_mode=True)
+                _assert_unknown(asyncio.run(sms.send(NUMBER, "Hi")))
+        finally:
+            server.shutdown()
+            server.server_close()
+        assert len(hits) == 1

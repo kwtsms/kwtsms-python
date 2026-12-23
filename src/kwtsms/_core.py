@@ -4,6 +4,7 @@ Zero external dependencies. Python 3.8+
 """
 
 import copy
+import hashlib
 import http.client
 import json
 import os
@@ -606,6 +607,26 @@ def _network_result(description: str) -> dict:
     }
 
 
+def _reference_reused_result() -> dict:
+    return {
+        "result":      "ERROR",
+        "code":        "REFERENCE_REUSED",
+        "description": "This client reference was already used for a different message.",
+        "action":      "Use a new reference for each new message.",
+    }
+
+
+def _content_hash(numbers: List[str], message: str, sender: str, test: str) -> str:
+    """Fingerprint of what a send would deliver; number order and duplicates do not matter."""
+    content = json.dumps([sorted(set(numbers)), message, sender, test])
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _is_reply(data) -> bool:
+    """A kwtSMS reply is a JSON object with a "result"."""
+    return isinstance(data, dict) and "result" in data
+
+
 def _failure_result(exc: RuntimeError) -> dict:
     """Map a request failure to the error result the caller sees."""
     if isinstance(exc, UnknownOutcomeError):
@@ -654,6 +675,12 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
             raw = resp.read().decode("utf-8")
             data = json.loads(raw)
             log_entry["response"] = data
+            # A gateway or proxy answer is not a verdict on a send; other calls only need an object.
+            if not (_is_reply(data) if endpoint == "send" else isinstance(data, dict)):
+                err = "Unexpected reply from kwtSMS API"
+                log_entry["error"] = err
+                _write_log(log_file, log_entry)
+                raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(err)
             log_entry["ok"] = data.get("result") == "OK"
             _write_log(log_file, log_entry)
             return data
@@ -665,13 +692,14 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         try:
             err_body = e.read().decode("utf-8")
             data = json.loads(err_body)
-            log_entry["response"] = data
-            log_entry["ok"] = False
-            _write_log(log_file, log_entry)
-            return data
+            if _is_reply(data) if endpoint == "send" else isinstance(data, dict):
+                log_entry["response"] = data
+                log_entry["ok"] = False
+                _write_log(log_file, log_entry)
+                return data
         except Exception:
             pass
-        # Body was not JSON, fall back to a plain HTTP error
+        # Body was not a usable reply, fall back to a plain HTTP error
         err = f"HTTP {e.code}: {e.reason}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
@@ -687,7 +715,7 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
             raise UnknownOutcomeError(err) from e
         raise RuntimeError(err) from e
 
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
         err = f"Invalid JSON response: {e}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
@@ -754,7 +782,7 @@ class KwtSMS:
         self.log_file = log_file
         self._cached_balance: Optional[float] = None
         self._cached_purchased: Optional[float] = None
-        # In-process client_ref memory: ref -> ("pending", None) or ("done", result). Never sent to the API.
+        # In-process client_ref memory: ref -> (state, result, content hash). Never sent to the API.
         self._refs: "OrderedDict[str, tuple]" = OrderedDict()
         self._refs_lock = threading.Lock()
 
@@ -1092,7 +1120,8 @@ class KwtSMS:
                 "test":    "1" if self.test_mode else "0",
             }
             if client_ref is not None:
-                early = self._ref_begin(client_ref)
+                content = _content_hash(valid_numbers, cleaned_message, effective_sender, payload["test"])
+                early = self._ref_begin(client_ref, content)
                 if early is not None:
                     return early
             try:
@@ -1102,6 +1131,11 @@ class KwtSMS:
                 if client_ref is not None:
                     self._ref_end(client_ref, result)
                 return result
+            except BaseException:
+                # Interrupted mid-send: the request may be out, so the reference must not stay running or go free.
+                if client_ref is not None:
+                    self._ref_end(client_ref, _unknown_outcome_result("The send was interrupted."))
+                raise
             if result.get("result") == "OK" and "balance-after" in result:
                 self._cached_balance = float(result["balance-after"])
             else:
@@ -1117,16 +1151,22 @@ class KwtSMS:
 
     # client_ref memory ---
 
-    def _ref_begin(self, ref: str) -> Optional[dict]:
+    def _ref_begin(self, ref: str, content: str) -> Optional[dict]:
         """Claim a reference. Returns a result to hand back (nothing is sent), or None to go ahead."""
         with self._refs_lock:
             entry = self._refs.get(ref)
             if entry is None:
-                self._refs[ref] = ("pending", None)
+                self._refs[ref] = ("pending", None, content)
+                # Drop the oldest finished ones only: a running send must keep its reference.
                 while len(self._refs) > CLIENT_REF_MAX_ENTRIES:
-                    self._refs.popitem(last=False)
+                    oldest = next((k for k, v in self._refs.items() if v[0] == "done"), None)
+                    if oldest is None:
+                        break
+                    del self._refs[oldest]
                 return None
-            state, stored = entry
+            state, stored, first_content = entry
+            if content != first_content:
+                return _reference_reused_result()
             if state == "pending":
                 return {
                     "result":      "ERROR",
@@ -1145,7 +1185,7 @@ class KwtSMS:
         with self._refs_lock:
             if result.get("result") == "OK" or result.get("code") == "UNKNOWN_OUTCOME":
                 if ref in self._refs:
-                    self._refs[ref] = ("done", copy.deepcopy(result))
+                    self._refs[ref] = ("done", copy.deepcopy(result), self._refs[ref][2])
             else:
                 self._refs.pop(ref, None)
 

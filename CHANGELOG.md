@@ -12,6 +12,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Fixed
 - A send to more than 200 numbers with a `client_ref` returns an error and sends nothing. Before, the reference was ignored.
 - A send to more than 200 numbers where no batch was accepted and at least one has no answer now returns `UNKNOWN_OUTCOME` as its code.
+- The same `client_ref` with other numbers, message, sender ID or test flag now returns `REFERENCE_REUSED` and sends nothing. Before, it returned the first result and the new message was silently not sent.
+- A `client_ref` whose send is still running is no longer dropped by the 1000-reference limit.
+- A send answered by a reply that is not a kwtSMS answer (JSON without a `result`, a list, a string, non UTF-8 text) now returns `UNKNOWN_OUTCOME`.
+- The async client no longer follows redirects, so a send is never posted twice.
 
 ### Changed
 - The `async` extra needs aiohttp 3.14.4 or newer on Python 3.10 and up (3.10.11 on Python 3.8 and 3.9).
