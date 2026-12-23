@@ -452,6 +452,32 @@ def _char_is_sms_safe(cp: int) -> bool:
 
 # ── Message cleaning ──────────────────────────────────────────────────────────
 
+def _strip_tags(text: str) -> str:
+    """
+    Remove HTML tags in one pass.
+
+    "<" opens a tag before a letter, "/" + letter, "!" or "?", so "1 < 2" is kept.
+    Checked at every ">" on the text kept so far, so removing one tag cannot leave another.
+    """
+    out: list = []
+    start = -1  # position in out of the first open tag
+    for c in text:
+        if c == '>' and start >= 0:
+            del out[start:]
+            start = -1
+            continue
+        out.append(c)
+        if start < 0 and len(out) > 1:
+            if c in '!?' and out[-2] == '<':
+                start = len(out) - 2
+            elif c.isascii() and c.isalpha():
+                if out[-2] == '<':
+                    start = len(out) - 2
+                elif len(out) > 2 and out[-2] == '/' and out[-3] == '<':
+                    start = len(out) - 3
+    return ''.join(out)
+
+
 def clean_message(text: str) -> str:
     """
     Clean SMS message text before sending to kwtSMS.
@@ -479,25 +505,21 @@ def clean_message(text: str) -> str:
 
     text = text.replace('\r\n', '\n').replace('\r', '\n')
 
-    # 2. Strip HTML tags: "<" must be followed by a letter, "/" + letter, "!" or "?",
-    #    so "1 < 2" is kept. Only the part up to the last ">" is searched (linear time).
-    end = text.rfind('>') + 1
-    text = re.sub(r'<(?=[A-Za-z!?]|/[A-Za-z])[^>]*>', '', text[:end]) + text[end:]
-
-    # 3. Remove emojis and pictographic characters across major Unicode ranges
+    # 2. Remove emojis and pictographic characters across major Unicode ranges
     text = ''.join(c for c in text if _char_is_sms_safe(ord(c)))
 
-    # 4. Strip specific hidden / invisible characters by codepoint
+    # 3. Strip specific hidden / invisible characters by codepoint
     text = ''.join(c for c in text if c not in _HIDDEN_CHARS)
 
-    # 5. Strip remaining Unicode control characters (Cc/Cf),
+    # 4. Strip remaining Unicode control characters (Cc/Cf),
     #    preserving \n and \t which SMS supports
     text = ''.join(
         c for c in text
         if c in ('\n', '\t') or unicodedata.category(c) not in ('Cc', 'Cf')
     )
 
-    return text
+    # 5. Strip HTML tags last: a removed character can sit inside a tag
+    return _strip_tags(text)
 
 
 # ── Webhook parser ────────────────────────────────────────────────────────────

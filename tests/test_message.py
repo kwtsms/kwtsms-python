@@ -102,6 +102,9 @@ def test_keeps_comparison_signs():
 
 def test_strips_tags_and_comments():
     assert clean_message("<b>x</b>") == "x"
+    assert clean_message("<<x>a href=http://e.example>") == ""
+    assert clean_message("<\u200bb>hi") == "hi"
+    assert clean_message("</<b>b>q") == "q"
     assert clean_message("a<br/>b<!-- c -->") == "ab"
 
 
