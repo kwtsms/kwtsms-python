@@ -485,3 +485,46 @@ class TestAsyncReply:
             server.shutdown()
             server.server_close()
         assert len(hits) == 1
+
+
+NO_VERDICT = [
+    (300, b'{"result":"ERROR","code":"ERR010","description":"x"}'),
+    (307, b'{"result":"ERROR","code":"ERR010","description":"x"}'),
+    (307, b'{"result":"OK","msg-id":"m1","numbers":1,"points-charged":1,"balance-after":9}'),
+    (200, b'{"result":null,"code":"ERR010"}'),
+    (500, b'{"result":null,"code":"ERR010"}'),
+    (200, b'{"result":null}'),
+    (500, b'{"result":"OK","msg-id":"m1","numbers":1,"points-charged":1,"balance-after":9}'),
+    (503, b'{"result":"ERROR","code":"X1"}'),
+]
+
+
+@pytest.mark.parametrize("status,body", NO_VERDICT)
+def test_sync_reply_that_is_no_verdict_is_unknown_and_kept(status, body):
+    if status < 300:
+        kw = {"return_value": _raw(body)}
+    else:
+        kw = {"side_effect": HTTPError("https://x/send/", status, "x", {}, io.BytesIO(body))}
+    with patch("kwtsms._core.urlopen", **kw) as m:
+        c = _client()
+        _assert_unknown(c.send(NUMBER, "Hi", client_ref="r1"))
+        _assert_unknown(c.send(NUMBER, "Hi", client_ref="r1"))
+    assert m.call_count == 1
+
+
+@pytest.mark.parametrize("status,body", NO_VERDICT)
+def test_async_reply_that_is_no_verdict_is_unknown(status, body):
+    web = pytest.importorskip("aiohttp.web")
+    from aiohttp.test_utils import TestServer
+
+    async def run():
+        async def handler(_request):
+            return web.Response(status=status, body=body, content_type="application/json")
+
+        app = web.Application()
+        app.router.add_post("/API/send/", handler)
+        async with TestServer(app) as server:
+            with patch("kwtsms._async.BASE_URL", str(server.make_url("/API/"))):
+                return await AsyncKwtSMS("u", "p", test_mode=True, log_file="").send(NUMBER, "Hi")
+
+    _assert_unknown(asyncio.run(run()))

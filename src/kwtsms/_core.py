@@ -622,9 +622,12 @@ def _content_hash(numbers: List[str], message: str, sender: str, test: str) -> s
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def _is_reply(data) -> bool:
-    """A kwtSMS reply is a JSON object with a "result"."""
-    return isinstance(data, dict) and "result" in data
+def _is_verdict(data, status: int) -> bool:
+    """True when the reply to a send says what happened. A redirect or a null result says nothing."""
+    if not isinstance(data, dict) or data.get("result") is None or 300 <= status < 400:
+        return False
+    # A server error counts only when kwtSMS names it.
+    return status < 500 or (data["result"] == "ERROR" and str(data.get("code", "")).startswith("ERR"))
 
 
 def _failure_result(exc: RuntimeError) -> dict:
@@ -680,7 +683,7 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
             data = json.loads(raw)
             log_entry["response"] = data
             # A gateway or proxy answer is not a verdict on a send; other calls only need an object.
-            if not (_is_reply(data) if endpoint == "send" else isinstance(data, dict)):
+            if not (_is_verdict(data, 200) if endpoint == "send" else isinstance(data, dict)):
                 err = "Unexpected reply from kwtSMS API"
                 log_entry["error"] = err
                 _write_log(log_file, log_entry)
@@ -698,7 +701,7 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
                 raise ValueError("a redirect is not an answer to a send")
             err_body = e.read().decode("utf-8")
             data = json.loads(err_body)
-            if _is_reply(data) if endpoint == "send" else isinstance(data, dict):
+            if _is_verdict(data, e.code) if endpoint == "send" else isinstance(data, dict):
                 log_entry["response"] = data
                 log_entry["ok"] = False
                 _write_log(log_file, log_entry)

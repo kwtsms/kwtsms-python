@@ -29,7 +29,7 @@ from kwtsms._core import (
     _prefer_exact,  # prefer *-exact credit fields
     UnknownOutcomeError,
     _failure_result,
-    _is_reply,
+    _is_verdict,
     _write_log,
     clean_message,
     validate_phone_input,
@@ -86,7 +86,7 @@ async def _async_request(endpoint: str, payload: dict, log_file: str = "",
                 log_entry["response"] = data
                 # A gateway, proxy or redirect answer is not a verdict on a send; other calls only need an object.
                 if endpoint == "send":
-                    usable = _is_reply(data) and not 300 <= resp.status < 400
+                    usable = _is_verdict(data, resp.status)
                 else:
                     usable = isinstance(data, dict)
                 if not usable:
