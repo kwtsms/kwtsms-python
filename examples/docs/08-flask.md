@@ -24,7 +24,7 @@ app.config.update({
     "KWTSMS_PASSWORD":  "your_api_password",
     "KWTSMS_SENDER_ID": "MY-BRAND",
     "KWTSMS_TEST_MODE": True,      # set to False in production
-    "KWTSMS_LOG_FILE":  "kwtsms.log",
+    "KWTSMS_LOG_FILE":  "",
 })
 ```
 
@@ -65,7 +65,7 @@ def create_app(config=None):
         "KWTSMS_PASSWORD":  "your_api_password",
         "KWTSMS_SENDER_ID": "KWT-SMS",
         "KWTSMS_TEST_MODE": True,
-        "KWTSMS_LOG_FILE":  "kwtsms.log",
+        "KWTSMS_LOG_FILE":  "",
     })
     if config:
         app.config.update(config)

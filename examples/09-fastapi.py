@@ -12,7 +12,7 @@ Configure via environment variables or a .env file:
     KWTSMS_PASSWORD=your_api_password
     KWTSMS_SENDER_ID=MY-BRAND
     KWTSMS_TEST_MODE=1     # set to 0 in production
-    KWTSMS_LOG_FILE=kwtsms.log
+    KWTSMS_LOG_FILE=
 
 Run:
     fastapi dev examples/09-fastapi.py

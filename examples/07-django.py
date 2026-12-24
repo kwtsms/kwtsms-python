@@ -16,7 +16,7 @@ Configure settings.py:
     KWTSMS_PASSWORD = "your_api_password"
     KWTSMS_SENDER_ID = "MY-BRAND"
     KWTSMS_TEST_MODE = True       # set to False in production
-    KWTSMS_LOG_FILE = "kwtsms.log"
+    KWTSMS_LOG_FILE = ""
 
 This file is a reference, not a runnable script.
 To run the management command, place it in your_app/management/commands/send_sms.py.
@@ -60,7 +60,7 @@ class SMSService:
                 password=getattr(settings, "KWTSMS_PASSWORD", ""),
                 sender_id=getattr(settings, "KWTSMS_SENDER_ID", "KWT-SMS"),
                 test_mode=getattr(settings, "KWTSMS_TEST_MODE", True),
-                log_file=getattr(settings, "KWTSMS_LOG_FILE", "kwtsms.log"),
+                log_file=getattr(settings, "KWTSMS_LOG_FILE", ""),
             )
         return self._client
 

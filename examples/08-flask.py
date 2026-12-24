@@ -11,7 +11,7 @@ Configure your app:
     app.config["KWTSMS_PASSWORD"] = "your_api_password"
     app.config["KWTSMS_SENDER_ID"] = "MY-BRAND"
     app.config["KWTSMS_TEST_MODE"] = True    # set to False in production
-    app.config["KWTSMS_LOG_FILE"]  = "kwtsms.log"
+    app.config["KWTSMS_LOG_FILE"]  = ""
 
 Run (development):
     flask --app examples/08-flask.py run
@@ -53,7 +53,7 @@ def create_app(config: dict = None) -> "Flask":
         "KWTSMS_PASSWORD": "your_api_password",
         "KWTSMS_SENDER_ID": "KWT-SMS",
         "KWTSMS_TEST_MODE": True,
-        "KWTSMS_LOG_FILE":  "kwtsms.log",
+        "KWTSMS_LOG_FILE":  "",
         "SECRET_KEY":       "change-this-in-production",
     })
 
