@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+- ERR038 and the list of blocked numbers in the send result.
+
 ## [0.9.1] - 2026-12-24
 
 ### Changed

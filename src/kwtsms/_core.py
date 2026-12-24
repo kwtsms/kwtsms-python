@@ -66,6 +66,7 @@ _API_ERRORS: dict = {
     "ERR036": "Emoji are not supported.",
     # ERR037 added (HTTPS required).
     "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
+    "ERR038": "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
 
@@ -1202,6 +1203,7 @@ class KwtSMS:
 
         msg_ids:      List[str]  = []
         errors:       List[dict] = []
+        blocked:      list = []
         total_nums   = 0
         total_pts    = Decimal(0)
         last_balance: Optional[float] = None
@@ -1236,6 +1238,8 @@ class KwtSMS:
                 # float, the API may return decimal credits; int() cut 1.5 to 1
                 # Decimal sum: float addition of fractional credits drifts (0.1 + 0.2).
                 total_pts  += Decimal(str(data.get("points-charged", 0)))
+                if isinstance(data.get("blocked-numbers"), list):
+                    blocked.extend(data["blocked-numbers"])
                 if "balance-after" in data:
                     last_balance = float(data["balance-after"])
                     self._cached_balance = last_balance
@@ -1257,7 +1261,7 @@ class KwtSMS:
         else:
             overall = "PARTIAL"
 
-        return {
+        summary = {
             "result":         overall,
             "bulk":           True,
             "batches":        total_batches,
@@ -1268,3 +1272,6 @@ class KwtSMS:
             "msg-ids":        msg_ids,
             "errors":         errors,
         }
+        if blocked:
+            summary["blocked-numbers"] = blocked
+        return summary
