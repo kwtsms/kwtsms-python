@@ -334,7 +334,8 @@ def normalize_phone(phone: str) -> str:
     cc = find_country_code(phone)
     if cc:
         local = phone[len(cc):]
-        if local.startswith("0"):
+        # Some countries keep the 0 (Ivory Coast): a number that is good with it stays as it is
+        if local.startswith("0") and not validate_phone_format(phone)[0]:
             phone = cc + local.lstrip("0")
     return phone
 
