@@ -513,8 +513,6 @@ else:
     print(result["action"])      # "Recharge credits at kwtsms.com."
 ```
 
-Numbers whose owners block SMS get nothing and cost nothing: an OK result lists them in `result["blocked-numbers"]`; when every number is blocked, `result["code"]` is `ERR038` (more than 200 numbers: see `result["errors"]`).
-
 Common error codes:
 
 | Code | Meaning |
@@ -527,7 +525,6 @@ Common error codes:
 | `ERR025` | Invalid phone number, missing country code |
 | `ERR026` | Country not activated on this account |
 | `ERR028` | Sent to the same number too soon. |
-| `ERR038` | Number does not accept SMS from kwtSMS |
 
 ---
 
