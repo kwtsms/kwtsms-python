@@ -528,3 +528,47 @@ def test_async_reply_that_is_no_verdict_is_unknown(status, body):
                 return await AsyncKwtSMS("u", "p", test_mode=True, log_file="").send(NUMBER, "Hi")
 
     _assert_unknown(asyncio.run(run()))
+
+
+class TestBlockedNumbers:
+    MANY = [f"9655{1000000 + i}" for i in range(450)]
+
+    def test_err038_is_final_and_frees_the_reference(self):
+        body = json.dumps({"result": "ERROR", "code": "ERR038", "description": "Blocked."}).encode()
+
+        def refuse(*args, **kwargs):
+            raise HTTPError("https://x/send/", 406, "Not Acceptable", {}, io.BytesIO(body))
+
+        client = _client()
+        with patch("kwtsms._core.urlopen", side_effect=refuse) as m:
+            first = client.send(NUMBER, "Hi", client_ref="r1")
+            assert m.call_count == 1
+            second = client.send(NUMBER, "Hi", client_ref="r1")
+        assert first["result"] == "ERROR"
+        assert first["code"] == "ERR038"
+        assert first["action"] == "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again."
+        assert second["code"] == "ERR038"
+        assert m.call_count == 2
+
+    def test_blocked_numbers_and_unknown_field_of_ok_answer(self):
+        answer = dict(OK, **{"blocked-numbers": ["96550000002"], "new-field": {}})
+        with patch("kwtsms._core.urlopen", return_value=_resp(answer)):
+            result = _client().send(NUMBER, "Hi")
+        assert result["result"] == "OK"
+        assert result["blocked-numbers"] == ["96550000002"]
+
+    def test_lists_of_all_batches_are_joined(self):
+        answers = [_resp(dict(OK, **{"blocked-numbers": ["1"]})), _resp(OK),
+                   _resp(dict(OK, **{"blocked-numbers": ["2"]}))]
+        with patch("kwtsms._core.urlopen", side_effect=answers):
+            result = _client().send(self.MANY, "Hi")
+        assert result["blocked-numbers"] == ["1", "2"]
+
+    def test_blocked_numbers_that_is_not_a_list_is_ignored(self):
+        for bad in ("96550000002", 5, {"a": 1}, None):
+            answer = _resp(dict(OK, **{"blocked-numbers": bad}))
+            with patch("kwtsms._core.urlopen", return_value=answer):
+                assert _client().send(NUMBER, "Hi")["result"] == "OK"
+                result = _client().send(self.MANY, "Hi")
+            assert result["result"] == "OK"
+            assert "blocked-numbers" not in result
