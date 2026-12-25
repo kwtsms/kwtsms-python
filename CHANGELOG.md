@@ -7,7 +7,18 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ---
 
-## [Unreleased]
+## [0.10.0] - 2027-01-07
+
+### Changed
+- The same `client_ref` with other numbers, message, sender ID or test flag now returns `REFERENCE_REUSED` and sends nothing. Before, it returned the first result and the new message was not sent.
+- A send to more than 200 numbers with a `client_ref` returns an error and sends nothing. Before, the reference was ignored.
+- A send to more than 200 numbers where no batch was accepted and at least one has no answer now returns `UNKNOWN_OUTCOME` as its code.
+- A send no longer follows a redirect, so a message is never posted twice. A redirect or a reply that is not a kwtSMS answer returns `UNKNOWN_OUTCOME`.
+- Message cleaning keeps text such as "1 < 2", and phone numbers with digits other than 0-9, Arabic or Persian are refused.
+- The `async` extra needs aiohttp 3.14.4 or newer on Python 3.10 and up (3.10.11 on Python 3.8 and 3.9).
+
+### Fixed
+- Bug fixes.
 
 ## [0.9.1] - 2026-12-24
 

@@ -4,6 +4,7 @@ Zero external dependencies. Python 3.8+
 """
 
 import copy
+import hashlib
 import http.client
 import json
 import os
@@ -16,7 +17,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import List, Optional, Union
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, urlopen
 
 BASE_URL = "https://www.kwtsms.com/API/"
 
@@ -42,7 +43,7 @@ _API_ERRORS: dict = {
     "ERR009": "Message is empty. Provide a non-empty message text.",
     "ERR010": "Account balance is zero. Recharge credits at kwtsms.com.",
     "ERR011": "Insufficient balance for this send. Buy more credits at kwtsms.com.",
-    "ERR012": "Message is too long (over 6 SMS pages). Shorten your message.",
+    "ERR012": "Message is too long (over 7 SMS pages). Shorten your message.",
     "ERR013": "Send queue is full (1000 messages). Wait a moment and try again.",
     "ERR019": "No delivery reports found for this message.",
     "ERR020": "Message ID does not exist. Make sure you saved the msg-id from the send response.",
@@ -66,6 +67,7 @@ _API_ERRORS: dict = {
     "ERR036": "Emoji are not supported.",
     # ERR037 added (HTTPS required).
     "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
+    "ERR038": "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
 
@@ -323,7 +325,8 @@ def normalize_phone(phone: str) -> str:
     # 1. Convert Arabic-Indic and Extended Arabic-Indic digits to Latin
     phone = phone.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'))
     # 2. Strip every non-digit character (spaces, +, dashes, dots, brackets, etc.)
-    phone = re.sub(r'\D', '', phone)
+    #    ASCII only: the API does not accept digits of other scripts
+    phone = re.sub(r'[^0-9]', '', phone)
     # 3. Strip leading zeros (handles 00 country code prefix)
     phone = phone.lstrip('0')
     # 4. Strip domestic trunk prefix (leading 0 after country code)
@@ -331,7 +334,8 @@ def normalize_phone(phone: str) -> str:
     cc = find_country_code(phone)
     if cc:
         local = phone[len(cc):]
-        if local.startswith("0"):
+        # Some countries keep the 0 (Ivory Coast): a number that is good with it stays as it is
+        if local.startswith("0") and not validate_phone_format(phone)[0]:
             phone = cc + local.lstrip("0")
     return phone
 
@@ -370,6 +374,11 @@ def validate_phone_input(phone: str) -> tuple:
     # 2. Email address entered by mistake
     if "@" in raw:
         return False, f"'{raw}' is an email address, not a phone number", ""
+
+    # Dropping a digit of another script would change the number, so refuse it
+    if any(c.isdecimal() and not ('0' <= c <= '9' or '\u0660' <= c <= '\u0669' or '\u06f0' <= c <= '\u06f9')
+           for c in raw):
+        return False, f"'{raw}' contains digits that are not supported. Use 0-9 or Arabic digits", ""
 
     # 3. Normalize (Arabic digits → Latin, strip non-digits, strip leading zeros,
     #    strip domestic trunk prefix after country code)
@@ -434,11 +443,42 @@ def _char_is_sms_safe(cp: int) -> bool:
         or 0x1F000 <= cp <= 0x1F0FF # mahjong tiles + playing cards
         or 0x1F1E0 <= cp <= 0x1F1FF # regional indicator symbols (country flags)
         or cp == 0x20E3             # combining enclosing keycap (1️⃣ 2️⃣ etc.)
+        or 0x231A <= cp <= 0x231B   # watch, hourglass
+        or 0x23E9 <= cp <= 0x23FA   # media buttons, clocks
+        or 0x25FD <= cp <= 0x25FE   # small squares
+        or 0x2B1B <= cp <= 0x2B1C   # large squares
+        or cp in (0x2B50, 0x2B55)   # star, circle
         or 0xE0000 <= cp <= 0xE007F # tags block (subdivision flags e.g. 🏴󠁧󠁢󠁥󠁮󠁧󠁿)
     )
 
 
 # ── Message cleaning ──────────────────────────────────────────────────────────
+
+def _strip_tags(text: str) -> str:
+    """
+    Remove HTML tags in one pass.
+
+    "<" opens a tag before a letter, "/" + letter, "!" or "?", so "1 < 2" is kept.
+    Checked at every ">" on the text kept so far, so removing one tag cannot leave another.
+    """
+    out: list = []
+    start = -1  # position in out of the first open tag
+    for c in text:
+        if c == '>' and start >= 0:
+            del out[start:]
+            start = -1
+            continue
+        out.append(c)
+        if start < 0 and len(out) > 1:
+            if c in '!?' and out[-2] == '<':
+                start = len(out) - 2
+            elif c.isascii() and c.isalpha():
+                if out[-2] == '<':
+                    start = len(out) - 2
+                elif len(out) > 2 and out[-2] == '/' and out[-3] == '<':
+                    start = len(out) - 3
+    return ''.join(out)
+
 
 def clean_message(text: str) -> str:
     """
@@ -465,23 +505,23 @@ def clean_message(text: str) -> str:
         '01234567890123456789'
     ))
 
-    # 2. Strip HTML tags. [^>] matches \n so multi-line tags are also stripped.
-    text = re.sub(r'<[^>]+>', '', text)
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
 
-    # 3. Remove emojis and pictographic characters across major Unicode ranges
+    # 2. Remove emojis and pictographic characters across major Unicode ranges
     text = ''.join(c for c in text if _char_is_sms_safe(ord(c)))
 
-    # 4. Strip specific hidden / invisible characters by codepoint
+    # 3. Strip specific hidden / invisible characters by codepoint
     text = ''.join(c for c in text if c not in _HIDDEN_CHARS)
 
-    # 5. Strip remaining Unicode control characters (Cc/Cf),
+    # 4. Strip remaining Unicode control characters (Cc/Cf),
     #    preserving \n and \t which SMS supports
     text = ''.join(
         c for c in text
         if c in ('\n', '\t') or unicodedata.category(c) not in ('Cc', 'Cf')
     )
 
-    return text
+    # 5. Strip HTML tags last: a removed character can sit inside a tag
+    return _strip_tags(text)
 
 
 # ── Webhook parser ────────────────────────────────────────────────────────────
@@ -606,6 +646,29 @@ def _network_result(description: str) -> dict:
     }
 
 
+def _reference_reused_result() -> dict:
+    return {
+        "result":      "ERROR",
+        "code":        "REFERENCE_REUSED",
+        "description": "This client reference was already used for a different message.",
+        "action":      "Use a new reference for each new message.",
+    }
+
+
+def _content_hash(numbers: List[str], message: str, sender: str, test: str) -> str:
+    """Fingerprint of what a send would deliver; number order and duplicates do not matter."""
+    content = json.dumps([sorted(set(numbers)), message, sender, test])
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _is_verdict(data, status: int) -> bool:
+    """True when the reply to a send says what happened. A redirect or a null result says nothing."""
+    if not isinstance(data, dict) or data.get("result") is None or 300 <= status < 400:
+        return False
+    # A server error counts only when kwtSMS names it.
+    return status < 500 or (data["result"] == "ERROR" and str(data.get("code", "")).startswith("ERR"))
+
+
 def _failure_result(exc: RuntimeError) -> dict:
     """Map a request failure to the error result the caller sees."""
     if isinstance(exc, UnknownOutcomeError):
@@ -638,6 +701,10 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         },
         method="POST",
     )
+    if endpoint == "send":
+        # Follow no redirect: urllib sees its redirect limit as reached and raises HTTPError instead.
+        # Set on the request, so an opener installed by the application (a proxy) still applies.
+        req.redirect_dict = {i: 1 for i in range(HTTPRedirectHandler.max_redirections)}
 
     safe_payload = {k: ("***" if k == "password" else v) for k, v in payload.items()}
     log_entry = {
@@ -654,6 +721,12 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
             raw = resp.read().decode("utf-8")
             data = json.loads(raw)
             log_entry["response"] = data
+            # A gateway or proxy answer is not a verdict on a send; other calls only need an object.
+            if not (_is_verdict(data, 200) if endpoint == "send" else isinstance(data, dict)):
+                err = "Unexpected reply from kwtSMS API"
+                log_entry["error"] = err
+                _write_log(log_file, log_entry)
+                raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(err)
             log_entry["ok"] = data.get("result") == "OK"
             _write_log(log_file, log_entry)
             return data
@@ -663,15 +736,18 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
         # Try to parse it: if it succeeds, return the JSON dict like a normal error
         # response instead of raising, so callers get a consistent dict every time.
         try:
+            if endpoint == "send" and 300 <= e.code < 400:
+                raise ValueError("a redirect is not an answer to a send")
             err_body = e.read().decode("utf-8")
             data = json.loads(err_body)
-            log_entry["response"] = data
-            log_entry["ok"] = False
-            _write_log(log_file, log_entry)
-            return data
+            if _is_verdict(data, e.code) if endpoint == "send" else isinstance(data, dict):
+                log_entry["response"] = data
+                log_entry["ok"] = False
+                _write_log(log_file, log_entry)
+                return data
         except Exception:
             pass
-        # Body was not JSON, fall back to a plain HTTP error
+        # Body was not a usable reply, fall back to a plain HTTP error
         err = f"HTTP {e.code}: {e.reason}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
@@ -687,7 +763,7 @@ def _request(endpoint: str, payload: dict, log_file: str = "", user_agent: str =
             raise UnknownOutcomeError(err) from e
         raise RuntimeError(err) from e
 
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
         err = f"Invalid JSON response: {e}"
         log_entry["error"] = err
         _write_log(log_file, log_entry)
@@ -754,7 +830,7 @@ class KwtSMS:
         self.log_file = log_file
         self._cached_balance: Optional[float] = None
         self._cached_purchased: Optional[float] = None
-        # In-process client_ref memory: ref -> ("pending", None) or ("done", result). Never sent to the API.
+        # In-process client_ref memory: ref -> (state, result, content hash). Never sent to the API.
         self._refs: "OrderedDict[str, tuple]" = OrderedDict()
         self._refs_lock = threading.Lock()
 
@@ -1074,6 +1150,13 @@ class KwtSMS:
                 "description": "Message is empty after cleaning (contained only emojis or invisible characters).",
             })
 
+        if client_ref is not None and len(valid_numbers) > 200:
+            return _enrich_error({
+                "result":      "ERROR",
+                "code":        "ERR_INVALID_INPUT",
+                "description": "client_ref works for at most 200 numbers per call. Nothing was sent.",
+            })
+
         if len(valid_numbers) > 200:
             result = self._send_bulk(valid_numbers, cleaned_message, effective_sender)
         else:
@@ -1085,7 +1168,8 @@ class KwtSMS:
                 "test":    "1" if self.test_mode else "0",
             }
             if client_ref is not None:
-                early = self._ref_begin(client_ref)
+                content = _content_hash(valid_numbers, cleaned_message, effective_sender, payload["test"])
+                early = self._ref_begin(client_ref, content)
                 if early is not None:
                     return early
             try:
@@ -1095,6 +1179,11 @@ class KwtSMS:
                 if client_ref is not None:
                     self._ref_end(client_ref, result)
                 return result
+            except BaseException:
+                # Interrupted mid-send: the request may be out, so the reference must not stay running or go free.
+                if client_ref is not None:
+                    self._ref_end(client_ref, _unknown_outcome_result("The send was interrupted."))
+                raise
             if result.get("result") == "OK" and "balance-after" in result:
                 self._cached_balance = float(result["balance-after"])
             else:
@@ -1110,16 +1199,22 @@ class KwtSMS:
 
     # client_ref memory ---
 
-    def _ref_begin(self, ref: str) -> Optional[dict]:
+    def _ref_begin(self, ref: str, content: str) -> Optional[dict]:
         """Claim a reference. Returns a result to hand back (nothing is sent), or None to go ahead."""
         with self._refs_lock:
             entry = self._refs.get(ref)
             if entry is None:
-                self._refs[ref] = ("pending", None)
+                self._refs[ref] = ("pending", None, content)
+                # Drop the oldest finished ones only: a running send must keep its reference.
                 while len(self._refs) > CLIENT_REF_MAX_ENTRIES:
-                    self._refs.popitem(last=False)
+                    oldest = next((k for k, v in self._refs.items() if v[0] == "done"), None)
+                    if oldest is None:
+                        break
+                    del self._refs[oldest]
                 return None
-            state, stored = entry
+            state, stored, first_content = entry
+            if content != first_content:
+                return _reference_reused_result()
             if state == "pending":
                 return {
                     "result":      "ERROR",
@@ -1138,7 +1233,7 @@ class KwtSMS:
         with self._refs_lock:
             if result.get("result") == "OK" or result.get("code") == "UNKNOWN_OUTCOME":
                 if ref in self._refs:
-                    self._refs[ref] = ("done", copy.deepcopy(result))
+                    self._refs[ref] = ("done", copy.deepcopy(result), self._refs[ref][2])
             else:
                 self._refs.pop(ref, None)
 
@@ -1202,6 +1297,7 @@ class KwtSMS:
 
         msg_ids:      List[str]  = []
         errors:       List[dict] = []
+        blocked:      list = []
         total_nums   = 0
         total_pts    = Decimal(0)
         last_balance: Optional[float] = None
@@ -1236,6 +1332,8 @@ class KwtSMS:
                 # float, the API may return decimal credits; int() cut 1.5 to 1
                 # Decimal sum: float addition of fractional credits drifts (0.1 + 0.2).
                 total_pts  += Decimal(str(data.get("points-charged", 0)))
+                if isinstance(data.get("blocked-numbers"), list):
+                    blocked.extend(data["blocked-numbers"])
                 if "balance-after" in data:
                     last_balance = float(data["balance-after"])
                     self._cached_balance = last_balance
@@ -1257,7 +1355,7 @@ class KwtSMS:
         else:
             overall = "PARTIAL"
 
-        return {
+        out = {
             "result":         overall,
             "bulk":           True,
             "batches":        total_batches,
@@ -1268,3 +1366,11 @@ class KwtSMS:
             "msg-ids":        msg_ids,
             "errors":         errors,
         }
+        # Nothing confirmed, but a lost batch may have been accepted: not a plain failure.
+        if ok_count == 0:
+            lost = next((e for e in errors if e["code"] == "UNKNOWN_OUTCOME"), None)
+            if lost is not None:
+                out.update(_unknown_outcome_result(lost["description"]))
+        if blocked:
+            out["blocked-numbers"] = blocked
+        return out

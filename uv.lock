@@ -864,7 +864,7 @@ wheels = [
 
 [[package]]
 name = "kwtsms"
-version = "0.9.1"
+version = "0.10.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
@@ -888,7 +888,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "aiohttp", marker = "extra == 'async'", specifier = ">=3.8" }]
+requires-dist = [
+    { name = "aiohttp", marker = "python_full_version >= '3.10' and extra == 'async'", specifier = ">=3.14.4" },
+    { name = "aiohttp", marker = "python_full_version < '3.10' and extra == 'async'", specifier = ">=3.10.11" },
+]
 
 [package.metadata.requires-dev]
 dev = [
