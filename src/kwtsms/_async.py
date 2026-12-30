@@ -29,6 +29,7 @@ from kwtsms._core import (
     _prefer_exact,  # prefer *-exact credit fields
     UnknownOutcomeError,
     _failure_result,
+    _is_verdict,
     _write_log,
     clean_message,
     validate_phone_input,
@@ -72,16 +73,27 @@ async def _async_request(endpoint: str, payload: dict, log_file: str = "",
             # User-Agent kwtsms-python/<version>, app token first when given.
             async with session.post(url, json=payload,
                                     headers={"User-Agent": user_agent or _build_user_agent()},
+                                    # a followed 307/308 would POST the send a second time
+                                    allow_redirects=False,
                                     timeout=aiohttp.ClientTimeout(total=15)) as resp:
-                text = await resp.text()
                 try:
-                    data = json.loads(text)
-                except json.JSONDecodeError as exc:
+                    data = json.loads(await resp.text())
+                except ValueError as exc:  # not JSON, or not the declared text encoding
                     log_entry["error"] = f"Invalid JSON response: {exc}"
                     await _awrite_log(log_file, log_entry)
                     raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(
                         f"Invalid JSON response: {exc}") from exc
                 log_entry["response"] = data
+                # A gateway, proxy or redirect answer is not a verdict on a send; other calls only need an object.
+                if endpoint == "send":
+                    usable = _is_verdict(data, resp.status)
+                else:
+                    usable = isinstance(data, dict)
+                if not usable:
+                    err = f"Unexpected reply from kwtSMS API (HTTP {resp.status})"
+                    log_entry["error"] = err
+                    await _awrite_log(log_file, log_entry)
+                    raise (UnknownOutcomeError if endpoint == "send" else RuntimeError)(err)
                 log_entry["ok"] = data.get("result") == "OK"
                 await _awrite_log(log_file, log_entry)
                 return data

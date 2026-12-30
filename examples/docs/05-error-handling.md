@@ -83,7 +83,7 @@ result = sms.send("965XXXXXXXX", "👋🔥")
 | Code | Meaning | Fix |
 |------|---------|-----|
 | `ERR009` | Empty message | Provide non-empty text |
-| `ERR012` | Message too long (> 6 SMS pages) | Shorten the message |
+| `ERR012` | Message too long (> 7 SMS pages) | Shorten the message |
 | `ERR027` | HTML tags in message | Remove HTML, use plain text |
 | `ERR031` | Bad language detected | Remove prohibited content |
 | `ERR032` | Spam detected | Check message content and send frequency |

@@ -269,3 +269,17 @@ def test_format_invalid_india_prefix():
     ok, error = validate_phone_format("911234567890")
     assert ok is False
     assert "India" in error
+
+
+def test_digits_of_other_scripts_are_dropped_and_invalid():
+    assert normalize_phone("9655000\u096b000") == "9655000000"
+    for raw in ("\u096f" * 8, "9655000000\u0966", "\uff19\uff16\uff1550000000"):
+        ok, error, _ = validate_phone_input(raw)
+        assert not ok
+        assert "not supported" in error
+
+
+def test_country_that_keeps_the_zero():
+    """Ivory Coast mobiles are 01, 05 and 07: the 0 is a part of the number."""
+    assert normalize_phone("+225 07 12 34 56 78") == "2250712345678"
+    assert normalize_phone("9660559123456") == "966559123456"

@@ -257,8 +257,8 @@ result = sms.send(["965XXXXXXXX", "abc", "user@gmail.com"], "Hello")
 Never raises. Network failures are returned as `{"result": "ERROR", "code": "NETWORK", "description": "...", "action": "..."}`.
 
 **Unknown outcome and `client_ref`:**
-- If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset, 5xx or non-JSON reply), the result is `code="UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. `NETWORK` means the request never reached kwtSMS.
-- Optional `client_ref` (max 128 characters, up to 200 numbers per call, kept in this process only, never sent to the API): the same reference after an OK or unknown result returns that result and sends nothing; while the first send is running it returns an error. An API error does not keep the reference. Only the last 1000 references are remembered; older ones are dropped.
+- If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset, or a reply that is not a kwtSMS answer, such as a 5xx page), the result is `code="UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. `NETWORK` means the request never reached kwtSMS.
+- Optional `client_ref` (max 128 characters, up to 200 numbers per call, kept in this process only, never sent to the API): the same reference with the same numbers, message, sender ID and test flag after an OK or unknown result returns that result and sends nothing; while the first send is running it returns `SEND_IN_PROGRESS`. The same reference with other content returns `REFERENCE_REUSED` and sends nothing: use a new reference for each new message. A call with a reference and more than 200 numbers is refused and nothing is sent. An API error does not keep the reference. The last 1000 references are remembered; the oldest finished ones are dropped, never one whose send is still running.
 
 ```python
 result = sms.send("965XXXXXXXX", "Your OTP for MYAPP is: 123456", client_ref="order-1042-otp")

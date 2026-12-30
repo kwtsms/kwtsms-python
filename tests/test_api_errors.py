@@ -345,6 +345,7 @@ class TestUnknownErrorCode:
     ("ERR036", "Emoji are not supported."),
     # ERR037 added
     ("ERR037", "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01."),
+    ("ERR038", "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again."),
 ])
 def test_err034_to_036_have_actions(code, text):
     from kwtsms._core import _enrich_error
