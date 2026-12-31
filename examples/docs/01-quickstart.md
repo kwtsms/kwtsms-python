@@ -58,7 +58,6 @@ Call `verify()` at startup in production to detect:
 | Error | Meaning |
 |-------|---------|
 | `ERR003` | Wrong API username or password |
-| `ERR005` | Account is blocked |
 | `ERR024` | Server IP not in the IP whitelist |
 
 ### Step 3: Send a single SMS

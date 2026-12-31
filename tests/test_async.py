@@ -61,7 +61,7 @@ class TestAsyncKwtSMS:
 
     @pytest.mark.asyncio
     async def test_send_too_many_numbers_returns_err007(self):
-        numbers = [f"9659{i:07d}" for i in range(201)]
+        numbers = [f"9659{i:07d}" for i in range(501)]
         result = await _async_client().send(numbers, "Hello")
         assert result["result"] == "ERROR"
         assert result["code"] == "ERR007"

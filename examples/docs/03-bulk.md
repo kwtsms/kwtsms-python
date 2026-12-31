@@ -3,9 +3,9 @@
 **File:** `examples/03-bulk.py`
 **Run:** `python examples/03-bulk.py`
 
-Send to many numbers. `send()` handles batching automatically: lists of 200
+Send to many numbers. `send()` handles batching automatically: lists of 500
 or fewer numbers are sent in a single API call; larger lists are split into
-batches of 200 with a 0.5-second delay between each batch.
+batches of 500 with a 0.5-second delay between each batch.
 
 ---
 
@@ -19,9 +19,9 @@ send(numbers, message)
   |        +-- invalid: collected in result["invalid"]
   |        +-- valid:   proceed
   |
-  +-- len(valid) <= 200?
+  +-- len(valid) <= 500?
   |        YES: single /send/ request
-  |        NO:  _send_bulk() (batches of 200, 0.5s delay)
+  |        NO:  _send_bulk() (batches of 500, 0.5s delay)
   |
   +-- return result dict
 ```
@@ -30,7 +30,7 @@ send(numbers, message)
 
 ## Result Shapes
 
-### Small list (≤ 200 valid numbers)
+### Small list (≤ 500 valid numbers)
 
 ```python
 result = sms.send(["965XXXXXXXX", "96512345678"], "Hello!")
@@ -51,10 +51,10 @@ The result is the raw API response:
 }
 ```
 
-### Large list (> 200 valid numbers)
+### Large list (> 500 valid numbers)
 
 ```python
-result = sms.send(numbers_350, "Hello!")
+result = sms.send(numbers_850, "Hello!")
 ```
 
 The result is an aggregated bulk summary:
@@ -64,8 +64,8 @@ The result is an aggregated bulk summary:
     "result":          "OK",       # "OK", "PARTIAL", or "ERROR"
     "bulk":            True,
     "batches":         2,
-    "numbers":         350,
-    "points-charged":  350,
+    "numbers":         850,
+    "points-charged":  850,
     "balance-after":   150,
     "msg-ids":         ["abc123", "def456"],
     "errors":          [],
@@ -161,10 +161,10 @@ After 4 attempts the batch is recorded as an error in `result["errors"]`.
 
 | Scenario | Behavior |
 |----------|----------|
-| ≤ 200 numbers | 1 API call, no delay |
-| 201 to 400 numbers | 2 API calls, 0.5s between them |
-| 401 to 600 numbers | 3 API calls, 0.5s between each |
-| N numbers | ceil(N/200) calls, 0.5s between each |
+| ≤ 500 numbers | 1 API call, no delay |
+| 501 to 1000 numbers | 2 API calls, 0.5s between them |
+| 1001 to 1500 numbers | 3 API calls, 0.5s between each |
+| N numbers | ceil(N/500) calls, 0.5s between each |
 
 The 0.5-second delay keeps the request rate at 2 per second, within the
 kwtSMS safe limit.

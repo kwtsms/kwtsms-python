@@ -35,10 +35,9 @@ _API_ERRORS: dict = {
     "ERR002": "A required parameter is missing. Check that username, password, sender, mobile, and message are all provided.",
     "ERR003": "Wrong API username or password. Check KWTSMS_USERNAME and KWTSMS_PASSWORD. These are your API credentials, not your account mobile number.",
     "ERR004": "This account does not have API access. Contact kwtSMS support to enable it.",
-    "ERR005": "This account is blocked. Contact kwtSMS support.",
     # example number is the placeholder 965XXXXXXXX, not a real mobile.
     "ERR006": "No valid phone numbers. Make sure each number includes the country code (e.g., 965XXXXXXXX for Kuwait, not XXXXXXXX).",
-    "ERR007": "Too many numbers in a single request (maximum 200). Split into smaller batches.",
+    "ERR007": "Too many numbers in a single request (maximum 500). Split into smaller batches.",
     "ERR008": "This sender ID is banned or not found. Sender IDs are case sensitive (\"Kuwait\" is not the same as \"KUWAIT\"). Check your registered sender IDs at kwtsms.com.",
     "ERR009": "Message is empty. Provide a non-empty message text.",
     "ERR010": "Account balance is zero. Recharge credits at kwtsms.com.",
@@ -61,12 +60,11 @@ _API_ERRORS: dict = {
     "ERR031": "Message rejected: bad language detected.",
     "ERR032": "Message rejected: spam detected.",
     "ERR033": "No active coverage found. Contact kwtSMS support.",
-    # ERR034-ERR036 added from the API documentation (#sec-errors).
-    "ERR034": "Your IP is a banned proxy or VPN. Send from a normal connection.",
+    # ERR035 and ERR036 added from the API documentation (#sec-errors).
     "ERR035": "Daily international SMS limit reached.",
     "ERR036": "Emoji are not supported.",
     # ERR037 added (HTTPS required).
-    "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01.",
+    "ERR037": "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused.",
     "ERR038": "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again.",
     "ERR_INVALID_INPUT": "One or more phone numbers are invalid. See details above.",
 }
@@ -332,7 +330,8 @@ def normalize_phone(phone: str) -> str:
     # 4. Strip domestic trunk prefix (leading 0 after country code)
     #    e.g. 9660559... → 966559..., 97105x → 9715x, 20010x → 2010x
     cc = find_country_code(phone)
-    if cc:
+    # A local number of 9 digits or less can start like a foreign code: it keeps its 0
+    if cc and len(phone) > 9:
         local = phone[len(cc):]
         # Some countries keep the 0 (Ivory Coast): a number that is good with it stays as it is
         if local.startswith("0") and not validate_phone_format(phone)[0]:
@@ -1089,16 +1088,16 @@ class KwtSMS:
                      HTML, converts Arabic/Hindi digits to Latin).
             sender:  Optional Sender ID for this call only. Overrides self.sender_id.
                      Defaults to self.sender_id (from constructor / .env).
-            client_ref: Optional reference (max 128 chars) for up to 200 numbers. A repeat of the same
+            client_ref: Optional reference (max 128 chars) for up to 500 numbers. A repeat of the same
                      reference in this process is not sent again. Never sent to the API.
 
-        Returns for ≤200 numbers (raw API response):
+        Returns for ≤500 numbers (raw API response):
             OK:    {"result":"OK", "msg-id":"...", "numbers":1,
                     "points-charged":1, "balance-after":180, "unix-timestamp":...}
             ERROR: {"result":"ERROR", "code":"ERR...", "description":"..."}
 
-        Returns for >200 numbers (aggregated bulk result):
-            OK:      {"result":"OK",      "bulk":True, "batches":5, "msg-ids":[...],
+        Returns for >500 numbers (aggregated bulk result):
+            OK:      {"result":"OK",      "bulk":True, "batches":2, "msg-ids":[...],
                       "numbers":950, "points-charged":950, "balance-after":175, "errors":[]}
             PARTIAL: {"result":"PARTIAL", "bulk":True, ...}
             ERROR:   {"result":"ERROR",   "bulk":True, ...}
@@ -1150,14 +1149,14 @@ class KwtSMS:
                 "description": "Message is empty after cleaning (contained only emojis or invisible characters).",
             })
 
-        if client_ref is not None and len(valid_numbers) > 200:
+        if client_ref is not None and len(valid_numbers) > 500:
             return _enrich_error({
                 "result":      "ERROR",
                 "code":        "ERR_INVALID_INPUT",
-                "description": "client_ref works for at most 200 numbers per call. Nothing was sent.",
+                "description": "client_ref works for at most 500 numbers per call. Nothing was sent.",
             })
 
-        if len(valid_numbers) > 200:
+        if len(valid_numbers) > 500:
             result = self._send_bulk(valid_numbers, cleaned_message, effective_sender)
         else:
             payload = {
@@ -1282,13 +1281,13 @@ class KwtSMS:
 
     def _send_bulk(self, numbers: List[str], message: str, sender: str) -> dict:
         """
-        Internal: send to >200 pre-normalized numbers in batches of 200.
+        Internal: send to >500 pre-normalized numbers in batches of 500.
         Called automatically by send(). Do not call directly.
 
         Rate: 0.5s between batches (≤ 2 req/sec, within kwtSMS safe limit).
         ERR013 (queue full): retries up to 3× with 30s / 60s / 120s backoff.
         """
-        BATCH_SIZE   = 200
+        BATCH_SIZE   = 500
         BATCH_DELAY  = 0.5
         ERR013_WAIT  = [30, 60, 120]
 

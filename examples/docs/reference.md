@@ -68,7 +68,6 @@ the same name, which harms deliverability and brand recognition.
 | `ERR001` | API disabled on account | Enable at kwtsms.com: Account: API |
 | `ERR003` | Wrong username or password | Fix `KWTSMS_USERNAME` / `KWTSMS_PASSWORD` in `.env` |
 | `ERR004` | No API access | Contact kwtSMS support |
-| `ERR005` | Account blocked | Contact kwtSMS support |
 | `ERR024` | IP not in whitelist | Add server IP at kwtsms.com: Account: API: IP Lockdown |
 
 ### Sender ID
@@ -83,7 +82,7 @@ the same name, which harms deliverability and brand recognition.
 | Code | Description | Action |
 |------|-------------|--------|
 | `ERR006` | No valid phone numbers | Include country code (965XXXXXXXX, not XXXXXXXX) |
-| `ERR007` | Too many numbers (> 200) | Use `send()` with a list: it batches automatically |
+| `ERR007` | Too many numbers (> 500) | Use `send()` with a list: it batches automatically |
 | `ERR025` | Invalid phone number | Check number format includes country code |
 | `ERR026` | Country not activated | Contact kwtSMS support to enable the destination country |
 | `ERR028` | Sent to the same number too soon. | Duplicate SMS protection is opt-in per account. Wait for the account's window (10 seconds by default) |

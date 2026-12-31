@@ -233,8 +233,8 @@ class TestEmptyMessageAfterCleaning:
         mock_req.assert_not_called()
 
     def test_emoji_only_bulk_path_returns_err009(self):
-        """Emoji-only message on bulk path (>200 numbers) must also return ERR009 locally."""
-        numbers = [f"9659{str(i).zfill(7)}" for i in range(201)]
+        """Emoji-only message on bulk path (>500 numbers) must also return ERR009 locally."""
+        numbers = [f"9659{str(i).zfill(7)}" for i in range(501)]
         with patch("kwtsms._core._request") as mock_req:
             result = _client().send(numbers, "🎉🎊")
         assert result["result"] == "ERROR"
@@ -338,13 +338,12 @@ class TestUnknownErrorCode:
         assert "description" in result
 
 
-# ERR034-ERR036 added to the error map from the API documentation
+# ERR035 and ERR036 added to the error map from the API documentation
 @pytest.mark.parametrize("code,text", [
-    ("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection."),
     ("ERR035", "Daily international SMS limit reached."),
     ("ERR036", "Emoji are not supported."),
     # ERR037 added
-    ("ERR037", "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused from 2027-01-01."),
+    ("ERR037", "HTTPS required. Use https://www.kwtsms.com/API/ (HTTPS). Plain http is refused."),
     ("ERR038", "The number does not accept SMS from kwtSMS. Nothing was charged. Do not send to this number again."),
 ])
 def test_err034_to_036_have_actions(code, text):

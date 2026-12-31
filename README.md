@@ -221,7 +221,7 @@ result = sms.send("965XXXXXXXX", "Hello", sender="MY-APP")
 
 **Message text** is cleaned automatically: strips emojis, hidden control characters (BOM, zero-width space, soft hyphen), HTML tags; converts Arabic/Hindi digits to Latin.
 
-**OK response (≤200 numbers):**
+**OK response (≤500 numbers):**
 ```python
 {
     "result":         "OK",
@@ -258,7 +258,7 @@ Never raises. Network failures are returned as `{"result": "ERROR", "code": "NET
 
 **Unknown outcome and `client_ref`:**
 - If a send may have reached kwtSMS but the answer was lost (read timeout, connection reset, or a reply that is not a kwtSMS answer, such as a 5xx page), the result is `code="UNKNOWN_OUTCOME"`. Check the Sending Queue or message reports in your account before you send again. It is never retried automatically. `NETWORK` means the request never reached kwtSMS.
-- Optional `client_ref` (max 128 characters, up to 200 numbers per call, kept in this process only, never sent to the API): the same reference with the same numbers, message, sender ID and test flag after an OK or unknown result returns that result and sends nothing; while the first send is running it returns `SEND_IN_PROGRESS`. The same reference with other content returns `REFERENCE_REUSED` and sends nothing: use a new reference for each new message. A call with a reference and more than 200 numbers is refused and nothing is sent. An API error does not keep the reference. The last 1000 references are remembered; the oldest finished ones are dropped, never one whose send is still running.
+- Optional `client_ref` (max 128 characters, up to 500 numbers per call, kept in this process only, never sent to the API): the same reference with the same numbers, message, sender ID and test flag after an OK or unknown result returns that result and sends nothing; while the first send is running it returns `SEND_IN_PROGRESS`. The same reference with other content returns `REFERENCE_REUSED` and sends nothing: use a new reference for each new message. A call with a reference and more than 500 numbers is refused and nothing is sent. An API error does not keep the reference. The last 1000 references are remembered; the oldest finished ones are dropped, never one whose send is still running.
 
 ```python
 result = sms.send("965XXXXXXXX", "Your OTP for MYAPP is: 123456", client_ref="order-1042-otp")
@@ -268,16 +268,16 @@ if result.get("code") == "UNKNOWN_OUTCOME":
 
 ---
 
-### Bulk send (>200 numbers)
+### Bulk send (>500 numbers)
 
-`send()` detects the count automatically and batches in groups of 200. No special call needed.
+`send()` detects the count automatically and batches in groups of 500. No special call needed.
 
 ```python
 result = sms.send(list_of_1000_numbers, "Hello!")
 
 if result.get("bulk"):
     print(result["result"])          # "OK", "PARTIAL", or "ERROR"
-    print(result["batches"])         # 5  (number of API calls made)
+    print(result["batches"])         # 2  (number of API calls made)
     print(result["numbers"])         # 950 (total numbers accepted)
     print(result["points-charged"])  # 950 (total credits used)
     print(result["balance-after"])   # balance after last batch
@@ -419,7 +419,7 @@ async def send_otp(phone: str, code: str):
     return result
 ```
 
-`AsyncKwtSMS` mirrors `KwtSMS` exactly: `verify()`, `balance()`, `send()`, `status()`, `from_env()`, `purchased` property. Maximum 200 numbers per `send()` call (no auto-batching in async mode). All methods return dicts and never raise.
+`AsyncKwtSMS` mirrors `KwtSMS` exactly: `verify()`, `balance()`, `send()`, `status()`, `from_env()`, `purchased` property. Maximum 500 numbers per `send()` call (no auto-batching in async mode). All methods return dicts and never raise.
 
 ---
 
@@ -655,7 +655,7 @@ Before going live, make sure:
 - Input validation (catches emails, empty strings, too short/long, before the API is called)
 - Message cleaning (strips emojis, hidden control characters, HTML tags; converts Arabic digits)
 - API error enrichment (`action` field added to every error response)
-- Bulk batching (auto-splits lists >200 numbers into batches of 200, 0.5s between batches)
+- Bulk batching (auto-splits lists >500 numbers into batches of 500, 0.5s between batches)
 - ERR013 backoff (queue full: bulk sends only, retries 3× at 30s / 60s / 120s automatically; a single send returns ERR013)
 - Balance caching (every send response includes `balance-after`, no extra API call needed)
 - JSONL logging (one line per API call, password always masked, timestamps in UTC)

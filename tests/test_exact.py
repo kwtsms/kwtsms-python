@@ -68,9 +68,9 @@ def test_send_without_exact_unchanged(num):
 
 
 def test_bulk_prefers_exact():
-    nums = [f"9659{str(i).zfill(7)}" for i in range(201)]
+    nums = [f"9659{str(i).zfill(7)}" for i in range(501)]
     responses = [
-        {"result": "OK", "msg-id": "b1", "numbers": 200, "points-charged": 3, "balance-after": 44,
+        {"result": "OK", "msg-id": "b1", "numbers": 500, "points-charged": 3, "balance-after": 44,
          "points-charged-exact": 2.5, "balance-after-exact": 44.5},
         {"result": "OK", "msg-id": "b2", "numbers": 1, "points-charged": 1, "balance-after": 44,
          "points-charged-exact": 0.5, "balance-after-exact": 44.0},

@@ -147,7 +147,6 @@ print("\n=== Recommended production error handling ===\n")
 ERROR_ACTIONS = {
     # Permanent errors: fix code/config
     "ERR003": "check_credentials",
-    "ERR005": "contact_support",
     "ERR008": "check_sender_id",
     "ERR_INVALID_INPUT": "fix_phone_numbers",
 
