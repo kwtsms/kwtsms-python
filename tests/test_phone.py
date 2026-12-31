@@ -140,6 +140,11 @@ def test_converts_mixed_arabic_and_persian_digits(num):
 
 # ── Trunk prefix stripping ───────────────────────────────────────────────────
 
+def test_short_local_number_keeps_its_zero():
+    assert normalize_phone("98000000") == "98000000"
+    assert normalize_phone("55012345") == "55012345"
+
+
 def test_saudi_trunk_prefix_stripped():
     """9660559123456 → 966559123456 (leading 0 after country code stripped)."""
     assert normalize_phone("9660559123456") == "966559123456"
