@@ -9,8 +9,12 @@ Run:
     python examples/03-bulk.py
 """
 
+import os
+
 from kwtsms import KwtSMS
 
+# The numbers below can belong to real people, so this example always runs in test mode: nothing is delivered.
+os.environ["KWTSMS_TEST_MODE"] = "1"
 sms = KwtSMS.from_env()
 
 # ── Small list (≤ 500 numbers): single API request ────────────────────────────

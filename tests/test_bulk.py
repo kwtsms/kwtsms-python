@@ -60,7 +60,7 @@ class TestSendRoutingThreshold:
         assert result["batches"] == 2
         assert mock_req.call_count == 2
 
-    def test_400_numbers_splits_into_2_batches(self):
+    def test_1000_numbers_splits_into_2_batches(self):
         responses = [{**OK_RESPONSE, "numbers": 500}, {**OK_RESPONSE, "numbers": 500}]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):

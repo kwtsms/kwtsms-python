@@ -1097,7 +1097,7 @@ class KwtSMS:
             ERROR: {"result":"ERROR", "code":"ERR...", "description":"..."}
 
         Returns for >500 numbers (aggregated bulk result):
-            OK:      {"result":"OK",      "bulk":True, "batches":5, "msg-ids":[...],
+            OK:      {"result":"OK",      "bulk":True, "batches":2, "msg-ids":[...],
                       "numbers":950, "points-charged":950, "balance-after":175, "errors":[]}
             PARTIAL: {"result":"PARTIAL", "bulk":True, ...}
             ERROR:   {"result":"ERROR",   "bulk":True, ...}
