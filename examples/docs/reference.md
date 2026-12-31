@@ -68,7 +68,6 @@ the same name, which harms deliverability and brand recognition.
 | `ERR001` | API disabled on account | Enable at kwtsms.com: Account: API |
 | `ERR003` | Wrong username or password | Fix `KWTSMS_USERNAME` / `KWTSMS_PASSWORD` in `.env` |
 | `ERR004` | No API access | Contact kwtSMS support |
-| `ERR005` | Account blocked | Contact kwtSMS support |
 | `ERR024` | IP not in whitelist | Add server IP at kwtsms.com: Account: API: IP Lockdown |
 
 ### Sender ID

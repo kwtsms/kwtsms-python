@@ -173,7 +173,7 @@ class TestSend:
         if result["result"] == "ERROR":
             # Only acceptable errors are ERR026 (no route) or balance/account issues
             assert result["code"] in ("ERR026", "ERR010", "ERR011", "ERR001",
-                                      "ERR004", "ERR005", "ERR024")
+                                      "ERR004", "ERR024")
             if result["code"] == "ERR026":
                 assert "action" in result
                 assert "country" in result["action"].lower()
@@ -259,7 +259,7 @@ class TestSenderID:
         )
         result = sms.send(num, "Empty sender ID test")
         if result["result"] == "ERROR":
-            assert result["code"] in ("ERR002", "ERR008", "ERR001", "ERR004", "ERR005")
+            assert result["code"] in ("ERR002", "ERR008", "ERR001", "ERR004")
             assert "action" in result
 
     def test_per_call_empty_sender_falls_back_to_client_sender_id(self, num):

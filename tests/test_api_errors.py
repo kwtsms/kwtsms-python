@@ -338,9 +338,8 @@ class TestUnknownErrorCode:
         assert "description" in result
 
 
-# ERR034-ERR036 added to the error map from the API documentation
+# ERR035 and ERR036 added to the error map from the API documentation
 @pytest.mark.parametrize("code,text", [
-    ("ERR034", "Your IP is a banned proxy or VPN. Send from a normal connection."),
     ("ERR035", "Daily international SMS limit reached."),
     ("ERR036", "Emoji are not supported."),
     # ERR037 added

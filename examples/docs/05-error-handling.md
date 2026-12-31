@@ -52,7 +52,6 @@ result = sms.send("965XXXXXXXX", "👋🔥")
 |------|---------|-----|
 | `ERR003` | Wrong API username or password | Fix `KWTSMS_USERNAME` / `KWTSMS_PASSWORD` in `.env` |
 | `ERR004` | API access not enabled | Contact kwtSMS support |
-| `ERR005` | Account blocked | Contact kwtSMS support |
 | `ERR024` | IP not in whitelist | Add server IP at kwtsms.com: Account: API: IP Lockdown |
 
 ### Category 3: Sender ID errors
@@ -111,7 +110,7 @@ elif result["result"] == "ERROR":
     code = result.get("code", "UNKNOWN")
 
     # Map codes to your application actions
-    if code in ("ERR003", "ERR004", "ERR005"):
+    if code in ("ERR003", "ERR004"):
         alert_ops("kwtSMS auth error")
     elif code in ("ERR010", "ERR011"):
         alert_ops("kwtSMS low balance")
