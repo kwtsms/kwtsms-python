@@ -7,7 +7,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ---
 
-## [0.11.0] - 2027-01-11
+## [0.11.0] - 2027-01-01
 
 ### Changed
 - One API call takes up to 500 numbers, before 200. A longer list is split into groups of 500.
