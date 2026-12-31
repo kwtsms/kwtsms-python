@@ -83,7 +83,7 @@ the same name, which harms deliverability and brand recognition.
 | Code | Description | Action |
 |------|-------------|--------|
 | `ERR006` | No valid phone numbers | Include country code (965XXXXXXXX, not XXXXXXXX) |
-| `ERR007` | Too many numbers (> 200) | Use `send()` with a list: it batches automatically |
+| `ERR007` | Too many numbers (> 500) | Use `send()` with a list: it batches automatically |
 | `ERR025` | Invalid phone number | Check number format includes country code |
 | `ERR026` | Country not activated | Contact kwtSMS support to enable the destination country |
 | `ERR028` | Sent to the same number too soon. | Duplicate SMS protection is opt-in per account. Wait for the account's window (10 seconds by default) |

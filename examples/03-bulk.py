@@ -1,8 +1,8 @@
 """
 Example 03: Bulk Send
 ----------------------
-Send to many numbers. Lists with more than 200 numbers are split into
-batches of 200 automatically. A 0.5-second delay is added between batches
+Send to many numbers. Lists with more than 500 numbers are split into
+batches of 500 automatically. A 0.5-second delay is added between batches
 to stay within the kwtSMS safe rate limit.
 
 Run:
@@ -13,9 +13,9 @@ from kwtsms import KwtSMS
 
 sms = KwtSMS.from_env()
 
-# ── Small list (≤ 200 numbers): single API request ────────────────────────────
+# ── Small list (≤ 500 numbers): single API request ────────────────────────────
 #
-# Any list with 200 or fewer valid numbers is sent in a single /send/ call.
+# Any list with 500 or fewer valid numbers is sent in a single /send/ call.
 
 small_list = [
     "965XXXXXXXX",
@@ -43,14 +43,14 @@ if "invalid" in result:
     for entry in result["invalid"]:
         print(f"    {entry['input']!r}: {entry['error']}")
 
-# ── Large list (> 200 numbers): auto-batching ─────────────────────────────────
+# ── Large list (> 500 numbers): auto-batching ─────────────────────────────────
 #
-# send() detects > 200 valid numbers and calls _send_bulk() automatically.
+# send() detects > 500 valid numbers and calls _send_bulk() automatically.
 # The result dict has a different shape: result["bulk"] is True.
 
 print("\n\nSending to large list (auto-batch)...")
 
-large_list = [f"9659{str(i).zfill(7)}" for i in range(350)]
+large_list = [f"9659{str(i).zfill(7)}" for i in range(1100)]
 
 result = sms.send(large_list, "Bulk campaign message from kwtSMS.")
 

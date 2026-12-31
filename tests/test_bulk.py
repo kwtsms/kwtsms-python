@@ -1,5 +1,5 @@
 """
-Tests for _send_bulk() and the send() routing threshold (>200 numbers).
+Tests for _send_bulk() and the send() routing threshold (>500 numbers).
 
 All tests mock _request(): no real network calls. time.sleep is also mocked
 to keep the test suite fast.
@@ -21,8 +21,8 @@ def _nums(n: int):
 
 
 OK_RESPONSE = {
-    "result": "OK", "msg-id": "abc123", "numbers": 200,
-    "points-charged": 200, "balance-after": 800,
+    "result": "OK", "msg-id": "abc123", "numbers": 500,
+    "points-charged": 500, "balance-after": 800,
 }
 
 ERR013_RESPONSE = {
@@ -39,44 +39,44 @@ ERR010_RESPONSE = {
 # ── Routing threshold ──────────────────────────────────────────────────────────
 
 class TestSendRoutingThreshold:
-    """send() must route to _send_bulk only when len(valid_numbers) > 200."""
+    """send() must route to _send_bulk only when len(valid_numbers) > 500."""
 
-    def test_200_numbers_uses_single_request(self):
-        """Exactly 200 numbers must NOT use _send_bulk."""
+    def test_500_numbers_uses_single_request(self):
+        """Exactly 500 numbers must NOT use _send_bulk."""
         with patch("kwtsms._core._request", return_value=OK_RESPONSE) as mock_req:
-            _client().send(_nums(200), "Test")
+            _client().send(_nums(500), "Test")
         assert mock_req.call_count == 1
 
-    def test_201_numbers_uses_bulk(self):
-        """201 numbers must route to _send_bulk, which splits into 2 batches."""
+    def test_501_numbers_uses_bulk(self):
+        """501 numbers must route to _send_bulk, which splits into 2 batches."""
         responses = [
-            {**OK_RESPONSE, "numbers": 200},
+            {**OK_RESPONSE, "numbers": 500},
             {**OK_RESPONSE, "numbers": 1},
         ]
         with patch("kwtsms._core._request", side_effect=responses) as mock_req:
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(201), "Test")
+                result = _client().send(_nums(501), "Test")
         assert result["bulk"] is True
         assert result["batches"] == 2
         assert mock_req.call_count == 2
 
     def test_400_numbers_splits_into_2_batches(self):
-        responses = [{**OK_RESPONSE, "numbers": 200}, {**OK_RESPONSE, "numbers": 200}]
+        responses = [{**OK_RESPONSE, "numbers": 500}, {**OK_RESPONSE, "numbers": 500}]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(400), "Test")
+                result = _client().send(_nums(1000), "Test")
         assert result["batches"] == 2
-        assert result["numbers"] == 400
+        assert result["numbers"] == 1000
 
-    def test_401_numbers_splits_into_3_batches(self):
+    def test_1001_numbers_splits_into_3_batches(self):
         responses = [
-            {**OK_RESPONSE, "numbers": 200},
-            {**OK_RESPONSE, "numbers": 200},
+            {**OK_RESPONSE, "numbers": 500},
+            {**OK_RESPONSE, "numbers": 500},
             {**OK_RESPONSE, "numbers": 1},
         ]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(401), "Test")
+                result = _client().send(_nums(1001), "Test")
         assert result["batches"] == 3
 
 
@@ -86,10 +86,10 @@ class TestSendBulkResults:
     """Verify OK / PARTIAL / ERROR overall status logic."""
 
     def test_all_batches_ok_returns_ok(self):
-        responses = [{**OK_RESPONSE, "numbers": 200}, {**OK_RESPONSE, "numbers": 200}]
+        responses = [{**OK_RESPONSE, "numbers": 500}, {**OK_RESPONSE, "numbers": 500}]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(400), "Test")
+                result = _client().send(_nums(1000), "Test")
         assert result["result"] == "OK"
         assert result["errors"] == []
 
@@ -97,7 +97,7 @@ class TestSendBulkResults:
         responses = [ERR010_RESPONSE, ERR010_RESPONSE]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(400), "Test")
+                result = _client().send(_nums(1000), "Test")
         assert result["result"] == "ERROR"
         assert len(result["errors"]) == 2
 
@@ -106,7 +106,7 @@ class TestSendBulkResults:
         responses = [OK_RESPONSE, ERR010_RESPONSE]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(400), "Test")
+                result = _client().send(_nums(1000), "Test")
         assert result["result"] == "PARTIAL"
         assert len(result["msg-ids"]) == 1
         assert len(result["errors"]) == 1
@@ -115,7 +115,7 @@ class TestSendBulkResults:
         responses = [OK_RESPONSE, OK_RESPONSE]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(400), "Test")
+                result = _client().send(_nums(1000), "Test")
         for field in ("result", "bulk", "batches", "numbers", "points-charged",
                       "balance-after", "msg-ids", "errors"):
             assert field in result, f"Missing field: {field}"
@@ -127,19 +127,19 @@ class TestSendBulkResults:
         ]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(400), "Test")
+                result = _client().send(_nums(1000), "Test")
         assert "id1" in result["msg-ids"]
         assert "id2" in result["msg-ids"]
 
     def test_bulk_aggregates_points_charged(self):
         responses = [
-            {**OK_RESPONSE, "points-charged": 200},
-            {**OK_RESPONSE, "points-charged": 150},
+            {**OK_RESPONSE, "points-charged": 500},
+            {**OK_RESPONSE, "points-charged": 350},
         ]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(350), "Test")
-        assert result["points-charged"] == 350
+                result = _client().send(_nums(850), "Test")
+        assert result["points-charged"] == 850
 
     # decimal credits summed, not cut; whole totals stay int
     def test_bulk_keeps_decimal_points_charged(self):
@@ -149,20 +149,20 @@ class TestSendBulkResults:
         ]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(201), "Test")
+                result = _client().send(_nums(501), "Test")
         assert result["points-charged"] == 302
         assert isinstance(result["points-charged"], int)
-        responses = [{**OK_RESPONSE, "points-charged": 200}, {**OK_RESPONSE, "points-charged": 0.5}]
+        responses = [{**OK_RESPONSE, "points-charged": 500}, {**OK_RESPONSE, "points-charged": 0.5}]
         with patch("kwtsms._core._request", side_effect=responses):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(201), "Test")
-        assert result["points-charged"] == 200.5
+                result = _client().send(_nums(501), "Test")
+        assert result["points-charged"] == 500.5
 
     def test_bulk_network_error_recorded_not_raised(self):
         """RuntimeError from _request must be recorded as NETWORK error, not crash."""
         with patch("kwtsms._core._request", side_effect=RuntimeError("Timeout")):
             with patch("kwtsms._core.time.sleep"):
-                result = _client().send(_nums(201), "Test")
+                result = _client().send(_nums(501), "Test")
         assert result["result"] == "ERROR"
         assert any(e["code"] == "NETWORK" for e in result["errors"])
 

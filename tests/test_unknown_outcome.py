@@ -114,7 +114,7 @@ class TestUnknownOutcome:
 
 class TestBulkUnknown:
     def test_bulk_continues_after_unknown_chunk(self):
-        numbers = [f"9655{i:07d}" for i in range(450)]
+        numbers = [f"9655{i:07d}" for i in range(1050)]
         outcomes = [_resp(OK), TimeoutError("timed out"), _resp(OK)]
         with patch("kwtsms._core.urlopen", side_effect=outcomes) as m, \
                 patch("kwtsms._core.time.sleep"):
@@ -250,8 +250,8 @@ class TestAsyncUnknown:
 
 class TestBulkCreditTotal:
     def test_fractional_credits_do_not_drift(self):
-        numbers = [f"9655{i:07d}" for i in range(400)]
-        part = {"result": "OK", "msg-id": "m", "numbers": 200, "points-charged": 0.1, "balance-after": 9}
+        numbers = [f"9655{i:07d}" for i in range(1000)]
+        part = {"result": "OK", "msg-id": "m", "numbers": 500, "points-charged": 0.1, "balance-after": 9}
         with patch("kwtsms._core.urlopen", side_effect=[_resp(part), _resp({**part, "points-charged": 0.2})]), \
                 patch("kwtsms._core.time.sleep"):
             result = _client().send(numbers, "Hi")
@@ -259,7 +259,7 @@ class TestBulkCreditTotal:
 
 
 def _bulk(outcomes, **kw):
-    nums = [f"9659{i:07d}" for i in range(201)]
+    nums = [f"9659{i:07d}" for i in range(501)]
     with patch("kwtsms._core._request", side_effect=outcomes) as req, patch("kwtsms._core.time.sleep"):
         return _bulk_client().send(nums, "Hi", **kw), req.call_count
 
@@ -268,14 +268,14 @@ def _bulk_client():
     return KwtSMS("python_username", "python_password", log_file="", test_mode=True)
 
 
-def test_client_ref_over_200_numbers_sends_nothing():
+def test_client_ref_over_500_numbers_sends_nothing():
     r, calls = _bulk([], client_ref="r1")
     assert (r["result"], r["code"], calls) == ("ERROR", "ERR_INVALID_INPUT", 0)
 
 
-def test_client_ref_with_200_numbers_is_accepted():
-    nums = [f"9659{i:07d}" for i in range(200)]
-    ok = {"result": "OK", "msg-id": "a", "numbers": 200, "points-charged": 200, "balance-after": 1}
+def test_client_ref_with_500_numbers_is_accepted():
+    nums = [f"9659{i:07d}" for i in range(500)]
+    ok = {"result": "OK", "msg-id": "a", "numbers": 500, "points-charged": 500, "balance-after": 1}
     with patch("kwtsms._core._request", return_value=ok) as req:
         assert _bulk_client().send(nums, "Hi", client_ref="r1")["result"] == "OK"
     assert req.call_count == 1
@@ -402,7 +402,7 @@ class TestUnusableReply:
 
     @pytest.mark.parametrize("body", BAD_REPLIES)
     def test_bulk_keeps_sent_batches_and_goes_on(self, body):
-        numbers = [f"9655{i:07d}" for i in range(450)]
+        numbers = [f"9655{i:07d}" for i in range(1050)]
         with patch("kwtsms._core.urlopen", side_effect=[_resp(OK), _raw(body), _resp(OK)]) as m, \
                 patch("kwtsms._core.time.sleep"):
             result = _client().send(numbers, "Hi")
@@ -531,7 +531,7 @@ def test_async_reply_that_is_no_verdict_is_unknown(status, body):
 
 
 class TestBlockedNumbers:
-    MANY = [f"9655{1000000 + i}" for i in range(450)]
+    MANY = [f"9655{1000000 + i}" for i in range(1050)]
 
     def test_err038_is_final_and_frees_the_reference(self):
         body = json.dumps({"result": "ERROR", "code": "ERR038", "description": "Blocked."}).encode()

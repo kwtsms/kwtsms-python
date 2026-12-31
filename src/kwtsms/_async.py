@@ -217,7 +217,7 @@ class AsyncKwtSMS:
         """
         Send SMS to one or more numbers. Same contract as KwtSMS.send().
 
-        Note: Maximum 200 numbers per call. For larger lists, split into batches.
+        Note: Maximum 500 numbers per call. For larger lists, split into batches.
 
         Returns OK or ERROR dict; never raises.
         """
@@ -239,11 +239,11 @@ class AsyncKwtSMS:
             return _enrich_error({"result": "ERROR", "code": "ERR_INVALID_INPUT",
                                   "description": description, "invalid": invalid})
 
-        if len(valid_numbers) > 200:
+        if len(valid_numbers) > 500:
             return _enrich_error({
                 "result": "ERROR",
                 "code": "ERR007",
-                "description": f"Too many numbers ({len(valid_numbers)}). Maximum 200 per call. For larger lists, call send() in batches.",
+                "description": f"Too many numbers ({len(valid_numbers)}). Maximum 500 per call. For larger lists, call send() in batches.",
             })
 
         cleaned = clean_message(message)

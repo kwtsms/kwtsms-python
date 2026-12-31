@@ -49,7 +49,7 @@ Expected output: `Connected! Balance: X credits`
 |---|------|---------------|------|
 | 01 | `01-quickstart.py` | Verify credentials, send your first SMS | [docs](docs/01-quickstart.md) |
 | 02 | `02-otp.py` | Generate and send a one-time code (basic) | [docs](docs/02-otp.md) |
-| 03 | `03-bulk.py` | Send to many numbers, auto-batching for >200 | [docs](docs/03-bulk.md) |
+| 03 | `03-bulk.py` | Send to many numbers, auto-batching for >500 | [docs](docs/03-bulk.md) |
 | 04 | `04-validation.py` | Local phone validation and API routing check | [docs](docs/04-validation.md) |
 | 05 | `05-error-handling.py` | Handle every error category with the right action | [docs](docs/05-error-handling.md) |
 | 06 | `06-message-cleaning.py` | What `clean_message()` strips and why | [docs](docs/06-message-cleaning.md) |
