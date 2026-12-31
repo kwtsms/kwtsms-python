@@ -14,6 +14,7 @@ import os
 from kwtsms import KwtSMS
 
 # The numbers below can belong to real people, so this example always runs in test mode: nothing is delivered.
+# A test message holds its credits until you delete it from the Queue in your kwtSMS account.
 os.environ["KWTSMS_TEST_MODE"] = "1"
 sms = KwtSMS.from_env()
 
