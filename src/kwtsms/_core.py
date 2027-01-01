@@ -404,6 +404,13 @@ def validate_phone_input(phone: str) -> tuple:
     # 7. Country-specific format validation (length + mobile prefix)
     format_valid, format_error = validate_phone_format(normalized)
     if not format_valid:
+        # A Kuwait number typed without 965 looks like the start of another country's number
+        if (len(normalized) == 8 and normalized[0] in "4569"
+                and "+" not in raw and not raw.startswith(("00", "\u0660\u0660", "\u06f0\u06f0"))):
+            return False, (
+                f"'{raw}' has no country code or is not complete. "
+                "For a Kuwait number add 965 in front, for example 965XXXXXXXX"
+            ), normalized
         return False, format_error, normalized
 
     return True, None, normalized

@@ -288,3 +288,19 @@ def test_country_that_keeps_the_zero():
     """Ivory Coast mobiles are 01, 05 and 07: the 0 is a part of the number."""
     assert normalize_phone("+225 07 12 34 56 78") == "2250712345678"
     assert normalize_phone("9660559123456") == "966559123456"
+
+
+# ── Kuwait number without 965 ────────────────────────────────────────────────
+
+def test_kuwait_number_without_country_code():
+    for raw in ["98000000", "98100000", "66000000", "41000000", "9800 0000", "098000000", "\u0669\u0668" + "\u0660" * 6]:
+        ok, error, _ = validate_phone_input(raw)
+        assert ok is False
+        assert "add 965 in front" in error
+
+
+def test_no_kuwait_hint():
+    for raw in ["+98000000", "0098000000", "\u0660\u066098000000", "22110000", "980000000"]:
+        ok, error, _ = validate_phone_input(raw)
+        assert ok is False
+        assert "965" not in error
